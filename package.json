@@ -1,6 +1,7 @@
 {
   "workspaces": ["vue-app"],
   "scripts": {
+    "dev": "npm --prefix vue-app run dev",
     "format": "npm run format:backend && npm run format:frontend",
     "format:backend": "dotnet format",
     "format:frontend": "npm --prefix vue-app run format",
