@@ -1,14 +1,14 @@
 <template>
     <!-- TODO: Implement service start/stop feature -->
 
-    <button class="font-bold border rounded" @click="newFolder">
+    <button class="rounded border font-bold" @click="newFolder">
         Add folder
     </button>
 
-    <div v-for="folder in folders">
+    <div v-for="folder in folders" :key="folder.Id">
         <router-link
             :to="{ name: '/folders/[id]', params: { id: folder.Id } }"
-            class="border rounded"
+            class="rounded border"
         >
             {{ folder.Name }}
         </router-link>
@@ -16,8 +16,8 @@
 </template>
 
 <script setup>
-import { get, post } from '@/util/helpers'
 import { onMounted, ref } from 'vue'
+import { get, post } from '@/util/helpers'
 
 const folders = ref([])
 

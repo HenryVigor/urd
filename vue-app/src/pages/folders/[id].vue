@@ -1,20 +1,20 @@
 <template>
-    <router-link to="/folders" class="font-bold border rounded"
+    <router-link to="/folders" class="rounded border font-bold"
         >Back to folder index</router-link
     >
-    <button class="border rounded" @click="refresh">Refresh</button>
+    <button class="rounded border" @click="refresh">Refresh</button>
 
     <div>{{ folder }}</div>
 
-    <div v-for="file in files" class="border rounded">
+    <div v-for="file in files" :key="file.Id" class="rounded border">
         <router-link :to="`/files/${file.Id}`">{{ file.Name }}</router-link>
     </div>
 </template>
 
 <script setup>
-import { get } from '@/util/helpers'
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { get } from '@/util/helpers'
 
 const route = useRoute()
 

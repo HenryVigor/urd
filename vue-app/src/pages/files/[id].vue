@@ -1,7 +1,7 @@
 <template>
     <router-link
         :to="`/folders/${file?.FolderId}`"
-        class="font-bold border rounded"
+        class="rounded border font-bold"
     >
         Back to folder
     </router-link>
@@ -10,9 +10,9 @@
 </template>
 
 <script setup>
-import { get } from '@/util/helpers'
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { get } from '@/util/helpers'
 
 const file = ref(null)
 
