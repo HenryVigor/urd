@@ -9,9 +9,15 @@
             :current-icon="faFolderOpen"
             :archived-icon="faFolderClosed"
             route-prefix="folders"
-            :next-mode="nextMode"
+            :state="{
+                folder: {
+                    Id: folder.Id,
+                    Name: folder.Name,
+                    Path: folder.Path,
+                    Archived: folder.Archived,
+                },
+            }"
             hide-system-name
-            :archive-only="archiveOnly"
             @destroy="$emit('destroy', folder)"
             @archive="$emit('archive', folder)"
             @restore="$emit('restore', folder)"
@@ -30,11 +36,6 @@ defineProps({
         type: Array,
         required: true,
     },
-    nextMode: {
-        type: String,
-        default: null,
-    },
-    archiveOnly: Boolean,
 })
 
 defineEmits(['destroy', 'archive', 'restore', 'rename'])
