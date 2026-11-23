@@ -59,8 +59,6 @@
             <folder-link-scroller
                 v-if="archivedFolders.length"
                 :folders="archivedFolders"
-                next-mode="archived"
-                archive-only
                 @destroy="_destroy"
                 @restore="_restore"
                 @rename="_rename"
