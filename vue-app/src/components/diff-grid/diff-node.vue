@@ -3,7 +3,7 @@
         class="border-3 rounded-full bg-blue-300"
         :class="[head ? 'border-4' : '', diff.IsSnapshot ? 'bg-green-600' : '']"
         :style="{ width: `${size}px`, height: `${size}px` }"
-        @click="rollBack(diff)"
+        @click="$emit('click')"
     >
         <template v-if="head">
             <font-awesome-icon
@@ -42,9 +42,8 @@ import {
 } from '@fortawesome/free-regular-svg-icons'
 import { faCamera, faCircle } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { post } from '@/util/helpers'
 
-const props = defineProps({
+defineProps({
     diff: {
         type: Object,
         required: true,
@@ -56,7 +55,5 @@ const props = defineProps({
     head: Boolean,
 })
 
-async function rollBack(diff) {
-    await post('files/roll-back', { diffId: diff.Id })
-}
+defineEmits(['click'])
 </script>

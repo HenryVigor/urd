@@ -3,7 +3,7 @@ using Octodiff.Core;
 using Octodiff.Diagnostics;
 using SQLiteNetExtensions.Extensions;
 
-// TODO: Determine snapshot checkpoint method/frequency
+// Post-Alpha TODO: Determine snapshot checkpoint method/frequency
 public static class Diff {
     private static readonly HashSet<string> SkipCompressionExtensions = new(
         StringComparer.OrdinalIgnoreCase
@@ -35,7 +35,7 @@ public static class Diff {
 
         BuildSnapshot(diff);
         BuildSignature(diff);
-        CreateBranch(diff, "main");
+        CreateBranch(diff, "Initial Branch");
         SetHead(diff);
     }
 
@@ -165,7 +165,9 @@ public static class Diff {
             FileId = firstDiff.FileId,
             FirstDiffId = firstDiff.Id,
             TipDiffId = firstDiff.Id,
-            Name = name ?? DateTimeOffset.Now.ToString(),
+            Name = name ??
+                $"New Branch {DateTimeOffset.Now:MM/dd/yyyy h:mm tt}"
+            ,
         });
     }
 

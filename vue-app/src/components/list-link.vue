@@ -1,6 +1,6 @@
 <!-- TODO: Ensure updating indicators show up on correct list links when list changes -->
 <!-- TODO: Keep folder in list after restoring until all files are also restored -->
-<!-- TODO: Remove systemName -->
+<!-- TODO: Investigate both folders disappearing for a moment when one was archived -->
 <template>
     <div class="h-10">
         <!-- Delete mode -->
@@ -9,13 +9,12 @@
             @cancel="mode = ''"
             @confirm="destroy"
         >
-            <!-- TODO: Marquee here? -->
-            <div
-                class="w-full text-lg font-bold flex justify-center items-center
-                    border rounded"
+            <marquee
+                center
+                class="text-lg border rounded flex items-center h-full w-full"
             >
-                Permanently delete {{ name }}?
-            </div>
+                <div class="px-2 font-bold">Permanently delete {{ name }}?</div>
+            </marquee>
         </list-link-mode>
 
         <!-- Archive Mode -->
@@ -24,13 +23,12 @@
             @cancel="mode = ''"
             @confirm="archive"
         >
-            <!-- TODO: Marquee here? -->
-            <div
-                class="w-full text-lg flex justify-center items-center border
-                    rounded"
+            <marquee
+                center
+                class="text-lg border rounded flex items-center h-full w-full"
             >
-                Archive {{ name }}?
-            </div>
+                <div class="px-2">Archive {{ name }}?</div>
+            </marquee>
         </list-link-mode>
 
         <!-- Restore mode -->
@@ -39,13 +37,12 @@
             @cancel="mode = ''"
             @confirm="restore"
         >
-            <!-- TODO: Marquee here? -->
-            <div
-                class="w-full text-lg flex justify-center items-center border
-                    rounded"
+            <marquee
+                center
+                class="text-lg border rounded flex items-center h-full w-full"
             >
-                Restore {{ name }}?
-            </div>
+                <div class="px-2">Restore {{ name }}?</div>
+            </marquee>
         </list-link-mode>
 
         <!-- Edit mode -->
@@ -115,29 +112,22 @@
             <router-link
                 :to="{ path: `/${routePrefix}/${id}`, state: state }"
                 class="w-full px-1 border rounded flex items-center
-                    justify-between"
+                    justify-between gap-4 min-w-0"
             >
-                <!-- TODO: Marquee here -->
-                <div class="flex items-center gap-4">
-                    <font-awesome-icon
-                        :icon="archived ? archivedIcon : currentIcon"
-                        class="text-2xl"
-                        :class="archived ? 'text-gray-600' : 'text-blue-800'"
-                    />
+                <font-awesome-icon
+                    :icon="archived ? archivedIcon : currentIcon"
+                    class="text-2xl shrink-0"
+                    :class="archived ? 'text-gray-600' : 'text-blue-800'"
+                />
 
-                    <div class="text-lg font-semibold">{{ name }}</div>
-                </div>
+                <marquee class="text-lg font-semibold flex-1 min-w-0">
+                    {{ name }}
+                </marquee>
 
-                <div class="flex items-center gap-8">
-                    <div v-if="!hideSystemName" :class="systemNameColor">
-                        {{ systemName }}
-                    </div>
-
-                    <font-awesome-icon
-                        :icon="faCircleRight"
-                        class="text-2xl text-blue-800"
-                    />
-                </div>
+                <font-awesome-icon
+                    :icon="faCircleRight"
+                    class="text-2xl text-blue-800 shrink-0"
+                />
             </router-link>
         </div>
     </div>
@@ -157,6 +147,7 @@ import { computed, ref, watch } from 'vue'
 import IconButton from '@/components/icon-button.vue'
 import listLinkMode from '@/components/list-link-mode.vue'
 import { del, patch, post } from '@/util/helpers'
+import Marquee from './marquee.vue'
 
 const props = defineProps({
     id: {
@@ -189,7 +180,6 @@ const props = defineProps({
     },
     archived: Boolean,
     restorable: Boolean,
-    hideSystemName: Boolean,
     hideArchiveButton: Boolean,
     hideRestoreButton: Boolean,
 })
@@ -226,16 +216,6 @@ watch(
 
 const form = ref({
     name: props.name,
-})
-
-const systemName = computed(() => {
-    return props.path.split('/').pop()
-})
-
-const systemNameColor = computed(() => {
-    return !props.archived || props.restorable
-        ? 'text-gray-600'
-        : 'text-red-400'
 })
 
 const updating = computed(() => {

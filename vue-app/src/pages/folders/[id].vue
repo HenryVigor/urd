@@ -8,19 +8,22 @@
                     query: { mode: folder.Archived ? 'archived' : 'tracked' },
                 }"
                 :icon="faCircleLeft"
-                icon-class="text-2xl text-blue-800"
+                icon-class="text-2xl text-blue-800 shrink-0"
             />
 
             <icon-button
                 v-else
                 :icon="faCircleLeft"
-                icon-class="text-2xl text-blue-800"
+                icon-class="text-2xl text-blue-800 shrink-0"
                 @click="mode = 'tracked'"
             />
 
-            <div class="px-1">
-                <div class="text-xl">{{ folder?.Name }}</div>
-                <div class="text-xs text-gray-600">{{ folder?.Path }}</div>
+            <div class="px-1 min-w-0">
+                <marquee class="text-xl w-full">{{ folder?.Name }}</marquee>
+
+                <marquee class="text-xs text-gray-600 w-full">
+                    {{ folder?.Path }}
+                </marquee>
             </div>
         </template>
 
@@ -28,13 +31,14 @@
             <font-awesome-icon
                 v-if="mode == 'archived'"
                 :icon="faBoxOpen"
-                class="text-3xl text-gray-600"
+                class="text-3xl text-gray-600 shrink-0"
             />
 
             <icon-button
                 v-else-if="archivedFiles.length"
                 :icon="faBoxOpen"
                 icon-class="text-xl text-gray-600"
+                class="shrink-0"
                 @click="mode = 'archived'"
             >
                 Show Archived Files
@@ -101,6 +105,7 @@ import { useRoute } from 'vue-router'
 import FileLinkScroller from '@/components/file-link-scroller.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
+import Marquee from '@/components/marquee.vue'
 import Layout from '@/layouts/layout.vue'
 import { get } from '@/util/helpers'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'

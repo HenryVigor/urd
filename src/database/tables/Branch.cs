@@ -21,9 +21,9 @@ public class Branch {
     public int TipDiffId { get; set; }
 
     [Column("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = "";
 
     [ManyToOne]
     [JsonIgnore]
-    public File File { get; set; }
+    public File? File { get; set; }
 }

@@ -17,7 +17,6 @@
                     Archived: folder.Archived,
                 },
             }"
-            hide-system-name
             @destroy="$emit('destroy', folder)"
             @archive="$emit('archive', folder)"
             @restore="$emit('restore', folder)"

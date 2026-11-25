@@ -15,16 +15,16 @@ public class File {
 
     [ManyToOne]
     [JsonIgnore]
-    public Folder Folder { get; set; }
+    public Folder? Folder { get; set; }
 
     [Column("head_diff_id")]
     public int? HeadDiffId { get; set; }
 
     [Column("name")]
-    public string Name { get; set; }
+    public string Name { get; set; } = "";
 
     [Column("path")]
-    public string Path { get; set; }
+    public string Path { get; set; } = "";
 
     [Column("archived")]
     public bool Archived { get; set; } = false;
@@ -33,8 +33,8 @@ public class File {
     public bool RestoreWithFolder { get; set; } = false;
 
     [OneToMany(CascadeOperations = CascadeOperation.CascadeDelete | CascadeOperation.CascadeRead)]
-    public FileDiff[] Diffs { get; set; }
+    public FileDiff[]? Diffs { get; set; }
 
     [OneToMany(CascadeOperations = CascadeOperation.CascadeDelete | CascadeOperation.CascadeRead)]
-    public Branch[] Branches { get; set; }
+    public Branch[]? Branches { get; set; }
 }
