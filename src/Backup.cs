@@ -1,6 +1,6 @@
 using SQLiteNetExtensions.Extensions;
 
-// TODO: Add file import/export
+// Post-Alpha TODO: Add file import/export
 public static class Backup {
     const FileAttributes EXCLUDED_ATTRIBUTES =
         FileAttributes.Directory |
@@ -32,6 +32,15 @@ public static class Backup {
 
     public static void AddFolder(string path) {
         lock (Database.WriteLock) {
+            path = PathUtil.Normalize(path);
+
+            if (PathUtil.IsRoot(path)) {
+                throw new ArgumentException(
+                    "The filesystem root cannot be tracked.",
+                    nameof(path)
+                );
+            }
+
             if (!Directory.Exists(path)) {
                 throw new Exception(
                     "Attempting to create a database record for a folder " +
@@ -67,11 +76,12 @@ public static class Backup {
 
                     // Create records for folder's current files
                     files = Directory.GetFiles(path)
-                        .Where(path => IsTrackable(path))
-                        .Select(path => new File {
+                        .Select(PathUtil.Normalize)
+                        .Where(filePath => IsTrackable(filePath))
+                        .Select(filePath => new File {
                             FolderId = folder.Id,
-                            Name = Path.GetFileName(path),
-                            Path = path
+                            Name = Path.GetFileName(filePath),
+                            Path = filePath
                         })
                         .ToList()
                     ;
@@ -94,6 +104,8 @@ public static class Backup {
 
     public static void AddFile(string path) {
         lock (Database.WriteLock) {
+            path = PathUtil.Normalize(path);
+
             if (!System.IO.File.Exists(path)) {
                 throw new Exception(
                     "Attempting to create a database record for a file that " +

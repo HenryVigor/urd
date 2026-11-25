@@ -1,6 +1,6 @@
 <!-- TODO: Ensure updating indicators show up on correct list links when list changes -->
 <!-- TODO: Keep folder in list after restoring until all files are also restored -->
-<!-- TODO: Remove systemName -->
+<!-- TODO: Investigate both folders disappearing for a moment when one was archived -->
 <template>
     <div class="h-10">
         <!-- Delete mode -->
@@ -9,13 +9,12 @@
             @cancel="mode = ''"
             @confirm="destroy"
         >
-            <!-- TODO: Marquee here? -->
-            <div
-                class="w-full text-lg font-bold flex justify-center items-center
-                    border rounded"
+            <marquee
+                center
+                class="flex h-full w-full items-center rounded border text-lg"
             >
-                Permanently delete {{ name }}?
-            </div>
+                <div class="px-2 font-bold">Permanently delete {{ name }}?</div>
+            </marquee>
         </list-link-mode>
 
         <!-- Archive Mode -->
@@ -24,13 +23,12 @@
             @cancel="mode = ''"
             @confirm="archive"
         >
-            <!-- TODO: Marquee here? -->
-            <div
-                class="w-full text-lg flex justify-center items-center border
-                    rounded"
+            <marquee
+                center
+                class="flex h-full w-full items-center rounded border text-lg"
             >
-                Archive {{ name }}?
-            </div>
+                <div class="px-2">Archive {{ name }}?</div>
+            </marquee>
         </list-link-mode>
 
         <!-- Restore mode -->
@@ -39,13 +37,12 @@
             @cancel="mode = ''"
             @confirm="restore"
         >
-            <!-- TODO: Marquee here? -->
-            <div
-                class="w-full text-lg flex justify-center items-center border
-                    rounded"
+            <marquee
+                center
+                class="flex h-full w-full items-center rounded border text-lg"
             >
-                Restore {{ name }}?
-            </div>
+                <div class="px-2">Restore {{ name }}?</div>
+            </marquee>
         </list-link-mode>
 
         <!-- Edit mode -->
@@ -58,13 +55,13 @@
                 ref="nameInput"
                 v-model="form.name"
                 placeholder="New name"
-                class="w-full px-4 border rounded"
+                class="w-full rounded border px-4"
                 @keyup.enter="rename"
             />
         </list-link-mode>
 
         <!-- Default mode -->
-        <div v-else class="h-full flex gap-1">
+        <div v-else class="flex h-full gap-1">
             <icon-button
                 v-if="archived"
                 :icon="destroying ? faSpinner : faTrashCan"
@@ -91,7 +88,7 @@
 
             <icon-button
                 v-if="archived && !hideRestoreButton"
-                :icon="restoring ? faSpinner : faClockRotateLeft"
+                :icon="restoring ? faSpinner : faRotateLeft"
                 :disabled="!restorable || updating"
                 :spin="restoring"
                 :icon-class="[
@@ -114,30 +111,23 @@
 
             <router-link
                 :to="{ path: `/${routePrefix}/${id}`, state: state }"
-                class="w-full px-1 border rounded flex items-center
-                    justify-between"
+                class="flex w-full min-w-0 items-center justify-between gap-4
+                    rounded border px-1"
             >
-                <!-- TODO: Marquee here -->
-                <div class="flex items-center gap-4">
-                    <font-awesome-icon
-                        :icon="archived ? archivedIcon : currentIcon"
-                        class="text-2xl"
-                        :class="archived ? 'text-gray-600' : 'text-blue-800'"
-                    />
+                <font-awesome-icon
+                    :icon="archived ? archivedIcon : currentIcon"
+                    class="shrink-0 text-2xl"
+                    :class="archived ? 'text-gray-600' : 'text-blue-800'"
+                />
 
-                    <div class="text-lg font-semibold">{{ name }}</div>
-                </div>
+                <marquee class="min-w-0 flex-1 text-lg font-semibold">
+                    {{ name }}
+                </marquee>
 
-                <div class="flex items-center gap-8">
-                    <div v-if="!hideSystemName" :class="systemNameColor">
-                        {{ systemName }}
-                    </div>
-
-                    <font-awesome-icon
-                        :icon="faCircleRight"
-                        class="text-2xl text-blue-800"
-                    />
-                </div>
+                <font-awesome-icon
+                    :icon="faCircleRight"
+                    class="shrink-0 text-2xl text-blue-800"
+                />
             </router-link>
         </div>
     </div>
@@ -147,8 +137,8 @@
 import {
     faBoxOpen,
     faCircleRight,
-    faClockRotateLeft,
     faPencilAlt,
+    faRotateLeft,
     faSpinner,
     faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
@@ -157,6 +147,7 @@ import { computed, ref, watch } from 'vue'
 import IconButton from '@/components/icon-button.vue'
 import listLinkMode from '@/components/list-link-mode.vue'
 import { del, patch, post } from '@/util/helpers'
+import Marquee from './marquee.vue'
 
 const props = defineProps({
     id: {
@@ -189,7 +180,6 @@ const props = defineProps({
     },
     archived: Boolean,
     restorable: Boolean,
-    hideSystemName: Boolean,
     hideArchiveButton: Boolean,
     hideRestoreButton: Boolean,
 })
@@ -226,16 +216,6 @@ watch(
 
 const form = ref({
     name: props.name,
-})
-
-const systemName = computed(() => {
-    return props.path.split('/').pop()
-})
-
-const systemNameColor = computed(() => {
-    return !props.archived || props.restorable
-        ? 'text-gray-600'
-        : 'text-red-400'
 })
 
 const updating = computed(() => {

@@ -1,4 +1,3 @@
-<!-- TODO: Mark restorability here and in backend -->
 <template>
     <list-link-scroller v-slot="{ item: file }" :list="files">
         <list-link
@@ -6,25 +5,11 @@
             :name="file.Name"
             :path="file.Path"
             :archived="file.Archived"
+            :restorable="file.IsRestorable"
             :current-icon="faFileLines"
             :archived-icon="faFileZipper"
             route-prefix="files"
-            :state="{
-                file: {
-                    Id: file.Id,
-                    Name: file.Name,
-                    Path: file.Path,
-                    Archived: file.Archived,
-                    Folder: folder
-                        ? {
-                              Id: folder.Id,
-                              Name: folder.Name,
-                              Path: folder.Path,
-                              Archived: folder.Archived,
-                          }
-                        : null,
-                },
-            }"
+            :state="{ file: { ...pick(file), Folder: folderState } }"
             hide-archive-button
             @destroy="$emit('destroy', file)"
             @restore="$emit('restore', file)"
@@ -35,10 +20,11 @@
 
 <script setup>
 import { faFileLines, faFileZipper } from '@fortawesome/free-solid-svg-icons'
+import { computed } from 'vue'
 import ListLinkScroller from './list-link-scroller.vue'
 import ListLink from './list-link.vue'
 
-defineProps({
+const props = defineProps({
     files: {
         type: Array,
         required: true,
@@ -50,4 +36,8 @@ defineProps({
 })
 
 defineEmits(['destroy', 'restore', 'rename'])
+
+const pick = ({ Id, Name, Path, Archived }) => ({ Id, Name, Path, Archived })
+
+const folderState = computed(() => (props.folder ? pick(props.folder) : null))
 </script>

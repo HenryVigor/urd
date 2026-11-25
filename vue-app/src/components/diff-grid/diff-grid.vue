@@ -1,5 +1,6 @@
+<!-- TODO: Test with very long rows of data to determine whether horizontal branch label / date virtualization is necessary -->
 <template>
-    <div ref="scrollEl" class="h-full overflow-auto">
+    <div ref="scrollEl" class="h-full w-full overflow-auto">
         <div
             class="relative"
             :style="{
@@ -7,9 +8,9 @@
                 height: `${rowVirtualizer.getTotalSize()}px`,
             }"
         >
-            <!-- Lines between diff nodes -->
+            <!-- Lines connecting diff nodes -->
             <svg
-                class="absolute top-0 left-0 pointer-events-none"
+                class="pointer-events-none absolute top-0 left-0"
                 :width="colVirtualizer.getTotalSize()"
                 :height="rowVirtualizer.getTotalSize()"
             >
@@ -19,41 +20,44 @@
                     :d="edgePath(edge)"
                     fill="none"
                     stroke="black"
-                    stroke-width="3"
+                    stroke-width="2"
                 />
             </svg>
 
-            <!-- Diff cells -->
-            <template v-for="cell in visibleCells" :key="cell.key">
-                <!-- <marquee
-                    v-if="cell.branchName"
-                    :text="cell.branchName"
-                    class="absolute top-0 left-0 text-xs font-bold italic"
-                    :style="cell.branchStyle"
-                >
-                    {{ cell.branchName }}
-                </marquee> -->
+            <branch-label
+                v-for="branchLabel in branchLabels"
+                :key="branchLabel.id"
+                :value="branchLabel"
+                @click="modalBranch = branchLabel"
+            />
 
-                <div class="absolute -top-3 left-0" :style="cell.dateStyle">
-                    {{ cell.branchLength }}, {{ cell.branchTrailingSpace }}
-                </div>
+            <date
+                v-for="date in dates"
+                :key="date.key"
+                :value="date"
+                class="pointer-events-none"
+            />
 
-                <date
-                    v-if="cell.showDate"
-                    :date="cell.diff.CreatedAt"
-                    class="absolute top-0 left-0 text-center"
-                    :style="cell.dateStyle"
-                />
-
-                <diff-node
-                    :diff="cell.diff"
-                    :size="diffSize"
-                    :head="cell.diff.Id == headDiffId"
-                    class="absolute top-0 left-0"
-                    :style="cell.nodeStyle"
-                />
-            </template>
+            <diff-node
+                v-for="cell in visibleCells"
+                :key="cell.key"
+                :diff="cell.diff"
+                :size="diffSize"
+                :head="cell.diff.Id == headDiffId"
+                class="absolute top-0 left-0"
+                :style="cell.style"
+                @click="modalDiff = cell.diff"
+            />
         </div>
+
+        <rename-branch-modal v-model="modalBranch" @rename="_renameBranch" />
+
+        <diff-modal
+            v-model="modalDiff"
+            :head-diff-id="headDiffId"
+            @revert="$emit('revert', $event)"
+            @update="_updateDiff"
+        />
     </div>
 </template>
 
@@ -62,8 +66,11 @@ import { useVirtualizer } from '@tanstack/vue-virtual'
 import _ from 'lodash'
 import moment from 'moment'
 import { computed, ref } from 'vue'
+import BranchLabel from './branch-label.vue'
 import Date from './date.vue'
+import DiffModal from './diff-modal.vue'
 import DiffNode from './diff-node.vue'
+import RenameBranchModal from './rename-branch-modal.vue'
 
 const props = defineProps({
     diffs: {
@@ -80,16 +87,21 @@ const props = defineProps({
     },
 })
 
+defineEmits(['update', 'revert'])
+
 const diffSize = 40 // Diameter of visual diff node
 const cellWidth = 40 // Width of full diff cell
-const cellHeight = 50 // Height of full diff cell
+const cellHeight = 52 // Height of full diff cell
 const cellGap = 16 // Space between cells
 const cellStrideX = cellWidth + cellGap
 const cellStrideY = cellHeight + cellGap
 
 const scrollEl = ref(null)
 
-const diffsArray = computed(() => {
+const modalBranch = ref(null)
+const modalDiff = ref(null)
+
+const diffsArrayWithSpacers = computed(() => {
     if (!props.diffs.length || !props.branches.length) return []
 
     let data = mapDiffsToBranchDataObjects()
@@ -100,15 +112,132 @@ const diffsArray = computed(() => {
     return data
 })
 
+const diffsArray = computed(() => {
+    // Remove spacers
+    return diffsArrayWithSpacers.value.map((row) => ({
+        key: row.ids[0],
+        diffs: row.diffs.map((diff) => (diff && !diff.spacer ? diff : null)),
+    }))
+})
+
+const branchLabels = computed(() => {
+    const value = []
+
+    virtualRows.value.forEach(({ index: iRow }) => {
+        const row = diffsArrayWithSpacers.value[iRow]
+
+        if (!row) return
+
+        row.diffs.forEach((diff, iDiff) => {
+            if (!diff || diff.spacer) return
+
+            const previousDiff = row.diffs[iDiff - 1]
+
+            if (iDiff != 0 && !previousDiff.spacer) return
+
+            // Get branch info
+            const branch = _.find(props.branches, { FirstDiffId: diff.Id })
+
+            // Name
+            const name = branch ? branch.Name : ''
+
+            // Slide limit
+            let i = iDiff + 1
+
+            while (true) {
+                const cell = row.diffs[i]
+
+                if (!cell || cell.spacer) break
+
+                i++
+            }
+
+            const slideLimit = (i - iDiff - 1) * cellStrideX
+
+            // Width
+            for (; !row.diffs[i] && i < row.diffs.length; i++) {}
+
+            const extendsToEnd = i == row.diffs.length
+            const width = extendsToEnd
+                ? `calc(100% - ${iDiff * cellStrideX}px)`
+                : `${(i - iDiff) * cellStrideX}px`
+
+            value.push({
+                id: branch.Id,
+                name,
+                slideLimit,
+                extendsToEnd,
+                rightPadding: extendsToEnd ? cellGap / 2 : 0,
+                style: {
+                    width,
+                    left: `${iDiff * cellStrideX}px`,
+                    top: `${iRow * cellStrideY - 27}px`,
+                },
+            })
+        })
+    })
+
+    return value
+})
+
+const dates = computed(() => {
+    const value = []
+
+    virtualRows.value.forEach(({ index: iRow }) => {
+        const row = diffsArrayWithSpacers.value[iRow]
+
+        if (!row) return
+
+        // Get days in row
+        for (let i = 0; i < row.diffs.length;) {
+            const diff = row.diffs[i]
+
+            if (!diff || diff.spacer) {
+                i++
+                continue
+            }
+
+            // Get next day
+            const date = moment(row.diffs[i].CreatedAt)
+            const dateStart = i++
+
+            do {
+                const diff = row.diffs[i]
+
+                if (
+                    !diff ||
+                    diff.spacer ||
+                    !moment(row.diffs[i].CreatedAt).isSame(date, 'day')
+                ) {
+                    value.push({
+                        key: row.diffs[dateStart].Id,
+                        date,
+                        slideLimit: (i - dateStart - 1) * cellStrideX,
+                        style: {
+                            width: `calc(100% - ${dateStart * cellStrideX}px)`,
+                            left: `${dateStart * cellStrideX}px`,
+                            top: `${iRow * cellStrideY - 15}px`,
+                        },
+                    })
+
+                    break
+                }
+
+                i++
+            } while (true)
+        }
+    })
+
+    return value
+})
+
 const graph = computed(() => {
     const grid = diffsArray.value
     const cells = new Map()
 
     grid.forEach((row, r) =>
-        row.diffs.forEach((item, c) => {
-            if (!item?.diff) return
-
-            const diff = item.diff
+        row.diffs.forEach((diff, c) => {
+            if (!diff) return
 
             cells.set(diff.Id, { diff, r, c })
         }),
@@ -138,16 +267,6 @@ const graph = computed(() => {
     return { edges, columnCount }
 })
 
-const rowVirtualizer = useVirtualizer(
-    computed(() => ({
-        count: diffsArray.value.length,
-        getScrollElement: () => scrollEl.value,
-        estimateSize: () => cellHeight,
-        gap: cellGap,
-        overscan: 5,
-    })),
-)
-
 const colVirtualizer = useVirtualizer(
     computed(() => ({
         horizontal: true,
@@ -159,32 +278,32 @@ const colVirtualizer = useVirtualizer(
     })),
 )
 
-const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems())
+const rowVirtualizer = useVirtualizer(
+    computed(() => ({
+        count: diffsArray.value.length,
+        getScrollElement: () => scrollEl.value,
+        estimateSize: () => cellHeight,
+        gap: cellGap,
+        overscan: 5,
+    })),
+)
+
 const virtualCols = computed(() => colVirtualizer.value.getVirtualItems())
+const virtualRows = computed(() => rowVirtualizer.value.getVirtualItems())
 
 const visibleCells = computed(() => {
     const cells = []
 
     for (const row of virtualRows.value) {
         for (const col of virtualCols.value) {
-            const cell = cellAt(row.index, col.index)
+            const diff = cellAt(row.index, col.index)
 
-            if (!cell) continue
+            if (!diff) continue
 
             cells.push({
-                ...cell,
                 key: `${row.key}-${col.key}`,
-                branchStyle: {
-                    width: `${cell.branchSpace * cellStrideX}px`,
-                    transform: `translate(${col.start}px, ${row.start - 27}px)`,
-                },
-                dateStyle: {
-                    width: `${cellWidth}px`,
-                    transform: `translate(${col.start}px, ${row.start - 15}px)`,
-                },
-                nodeStyle: {
-                    transform: `translate(${col.start}px, ${row.start}px)`,
-                },
+                diff,
+                style: { left: `${col.start}px`, top: `${row.start}px` },
             })
         }
     }
@@ -378,83 +497,11 @@ function positionBranches(data) {
         }
     }
 
-    // Map data
-    return data.map((row) => ({
-        key: row.ids[0],
-        diffs: _.map(row.diffs, (diff, diffIndex) => {
-            if (!diff || diff.spacer) return null
-
-            const previousDiff = row.diffs[diffIndex - 1]
-
-            const firstDiffInBranch = diffIndex == 0 || previousDiff?.spacer
-
-            // Get branch info
-            // TODO: Continue calculating here for spacer info, but move to separate array to reduce nulls
-            let branchName = null
-            const branchSpace = null // TODO: Remove this
-            let branchLength = null
-            let branchTrailingSpace = null
-
-            if (firstDiffInBranch) {
-                // Name
-                branchName = _.find(props.branches, {
-                    FirstDiffId: diff.Id,
-                }).Name
-
-                let i = diffIndex + 1
-
-                // Length
-                while (true) {
-                    const cell = row.diffs[i]
-
-                    if (!cell || cell.spacer) break
-
-                    i++
-                }
-
-                branchLength = i - diffIndex
-
-                // Empty space after
-                for (; !row.diffs[i] && i < row.diffs.length; i++) {}
-
-                branchTrailingSpace = i - branchLength - diffIndex
-
-                // branchSpace = 0
-
-                // while (true) {
-                //     const next = diffIndex + ++branchSpace
-
-                //     if (row.diffs[next]?.spacer) break
-
-                //     if (row.diffs.length <= next - 2) {
-                //         branchSpace = -1
-                //         break
-                //     }
-                // }
-            }
-
-            // Get date info
-            const showDate =
-                firstDiffInBranch ||
-                !moment(diff.CreatedAt).isSame(previousDiff.CreatedAt, 'day')
-
-            return {
-                diff,
-                branchName,
-                branchLength,
-                branchTrailingSpace,
-                showDate,
-            }
-        }),
-    }))
+    return data
 }
 
 function cellAt(row, col) {
     return diffsArray.value[row]?.diffs[col]
-}
-
-function isHead(row, col) {
-    return cellAt(row, col).diff.Id == props.headDiffId
 }
 
 function edgePath({ from, to, branchStart }) {
@@ -476,7 +523,19 @@ function edgePath({ from, to, branchStart }) {
     return `M ${x1} ${y1} V ${y2 - r} Q ${x1} ${y2} ${x1 + r} ${y2} H ${x2}`
 }
 
-function diffStyle(row, col) {
-    return { transform: `translate(${col.start}px, ${row.start}px)` }
+function _renameBranch(id, name) {
+    const branch = _.find(props.branches, { Id: id })
+
+    if (!branch) return
+
+    branch.Name = name
+}
+
+function _updateDiff(id, value) {
+    const diff = _.find(props.diffs, { Id: id })
+
+    if (!diff) return
+
+    diff.Message = value.message
 }
 </script>

@@ -3,8 +3,8 @@
         :is="disabled ? 'button' : 'router-link'"
         :to="to"
         :disabled="disabled"
-        class="h-10 flex gap-1 items-center justify-center shrink-0 border
-            rounded font-semibold"
+        class="flex h-10 shrink-0 items-center justify-center gap-1 rounded
+            border font-semibold"
         :class="[
             $slots.default ? 'px-2' : 'w-10',
             disabled ? 'opacity-25' : '',

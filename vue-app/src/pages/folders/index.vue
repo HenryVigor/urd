@@ -73,7 +73,7 @@
                 @rename="_rename"
             />
 
-            <button v-else @click="newFolder" class="w-full h-full">
+            <button v-else @click="newFolder" class="h-full w-full">
                 <load-indicator
                     :icon="faFolderPlus"
                     message="Tap to track a folder"

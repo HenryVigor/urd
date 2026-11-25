@@ -72,17 +72,10 @@
         <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
 	</ItemGroup>
 
-    <ItemGroup>
-        <!-- Prevent .NET from scanning or locking npm files during build -->
-        <Compile Remove="vue-app\node_modules\**\*" />
-        <EmbeddedResource Remove="vue-app\node_modules\**\*" />
-        <None Remove="vue-app\node_modules\**\*" />
-        <Content Remove="vue-app\node_modules\**\*" />
-    </ItemGroup>
-
-    <PropertyGroup>
-        <DefaultItemExcludes>$(DefaultItemExcludes);vue-app\node_modules\**</DefaultItemExcludes>
-    </PropertyGroup>
+	<!-- Prevent .NET from scanning or locking npm files during build -->
+	<PropertyGroup>
+		<DefaultItemExcludes>$(DefaultItemExcludes);**\node_modules\**</DefaultItemExcludes>
+	</PropertyGroup>
 
     <Target Name="AdbReverseForVite" BeforeTargets="BeforeBuild" Condition="'$(Configuration)'=='Debug' And $(TargetFramework.Contains('android'))">
         <Exec Command="&quot;$(AndroidSdkDirectory)\platform-tools\adb.exe&quot; $(AdbTarget) reverse tcp:5173 tcp:5173" />

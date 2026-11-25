@@ -18,9 +18,12 @@
                 icon-class="text-2xl text-blue-800"
             />
 
-            <div class="px-1">
-                <div class="text-xl">{{ file.Name }}</div>
-                <div class="text-xs text-gray-600">{{ systemName }}</div>
+            <div class="min-w-0 px-1">
+                <marquee class="w-full text-xl">{{ file.Name }}</marquee>
+
+                <marquee class="w-full text-xs text-gray-600">
+                    {{ systemName }}
+                </marquee>
             </div>
         </template>
 
@@ -47,7 +50,8 @@
                 :diffs="file.Diffs"
                 :branches="file.Branches"
                 :head-diff-id="file.HeadDiffId ?? null"
-                class="p-2 pt-7"
+                class="px-2 pt-7 pb-0"
+                @revert="_revert"
             />
         </template>
     </layout>
@@ -62,6 +66,7 @@ import { useRoute } from 'vue-router'
 import DiffGrid from '@/components/diff-grid/diff-grid.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
+import Marquee from '@/components/marquee.vue'
 import Layout from '@/layouts/layout.vue'
 import { get } from '@/util/helpers'
 
@@ -113,5 +118,9 @@ async function refresh() {
     }
 
     refreshTimer = setTimeout(refresh, 5000)
+}
+
+function _revert(diff) {
+    file.value.HeadDiffId = diff.Id
 }
 </script>

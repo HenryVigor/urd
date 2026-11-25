@@ -1,5 +1,5 @@
 <template>
-    <div class="h-full flex gap-1">
+    <div class="flex h-full gap-1">
         <icon-button
             :icon="faXmark"
             icon-class="text-xl text-red-400"

@@ -1,7 +1,7 @@
 <template>
     <layout>
         <template #header-left>
-            <div class="flex gap-2 items-center">
+            <div class="flex items-center gap-2">
                 <icon-button
                     to="/folders"
                     :icon="faCircleLeft"

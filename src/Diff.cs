@@ -3,7 +3,7 @@ using Octodiff.Core;
 using Octodiff.Diagnostics;
 using SQLiteNetExtensions.Extensions;
 
-// TODO: Determine snapshot checkpoint method/frequency
+// Post-Alpha TODO: Determine snapshot checkpoint method/frequency
 public static class Diff {
     private static readonly HashSet<string> SkipCompressionExtensions = new(
         StringComparer.OrdinalIgnoreCase
@@ -17,7 +17,7 @@ public static class Diff {
         ".webp", ".wmv", ".xlsx", ".xz", ".zip",
     };
 
-    static HashSet<int> ActiveRollbacks = new();
+    static HashSet<int> ActiveReversions = new();
 
     public static void Init(File file) {
         if (!Directory.Exists(GetDirectoryPath())) {
@@ -35,7 +35,7 @@ public static class Diff {
 
         BuildSnapshot(diff);
         BuildSignature(diff);
-        CreateBranch(diff, "main");
+        CreateBranch(diff, "Initial Branch");
         SetHead(diff);
     }
 
@@ -81,16 +81,16 @@ public static class Diff {
         SetHead(diff);
     }
 
-    public static async Task RollBack(FileDiff diff) {
+    public static async Task Revert(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
         if (diff.File.Archived) {
             throw new Exception(
-                $"Attempting a rollback on an archived file: {diff.File.Path}"
+                $"Attempting to revert an archived file: {diff.File.Path}"
             );
         }
 
-        await _Rollback(diff, overwrite: true);
+        await _Revert(diff, overwrite: true);
 
         SetHead(diff);
     }
@@ -136,7 +136,7 @@ public static class Diff {
             );
         }
 
-        await _Rollback(diff, overwrite: false);
+        await _Revert(diff, overwrite: false);
     }
 
     public static List<string> GetDiffFiles(File file) {
@@ -165,7 +165,9 @@ public static class Diff {
             FileId = firstDiff.FileId,
             FirstDiffId = firstDiff.Id,
             TipDiffId = firstDiff.Id,
-            Name = name ?? DateTimeOffset.Now.ToString(),
+            Name = name ??
+                $"New Branch {DateTimeOffset.Now:MM/dd/yyyy h:mm tt}"
+            ,
         });
     }
 
@@ -382,17 +384,17 @@ public static class Diff {
         return tempFile;
     }
 
-    static async Task _Rollback(FileDiff diff, bool overwrite) {
+    static async Task _Revert(FileDiff diff, bool overwrite) {
         EnsureDiffHasFile(diff);
 
-        bool duplicateRollback = false;
+        bool duplicateReversion = false;
         try {
-            if (!ActiveRollbacks.Add(diff.File.Id)) {
-                duplicateRollback = true;
+            if (!ActiveReversions.Add(diff.File.Id)) {
+                duplicateReversion = true;
 
                 throw new Exception(
-                    "Attempting a rollback for a file that already has a " +
-                    $"rollback in progress: {diff.File.Path}"
+                    "Attempting to revert a file that already has a reversion" +
+                    $"in progress: {diff.File.Path}"
                 );
             }
 
@@ -408,18 +410,18 @@ public static class Diff {
                 );
             } catch (IOException e) {
                 throw new Exception(
-                    "An I/O Exception occurred while attempting a rollback.",
+                    "An I/O Exception occurred while attempting a reversion.",
                     e
                 );
             }
         } catch (Exception e) {
             throw new Exception(
-                "An error occurred while attempting a rollback.",
+                "An error occurred while attempting a reversion.",
                 e
             );
         } finally {
-            if (!duplicateRollback) {
-                ActiveRollbacks.Remove(diff.File.Id);
+            if (!duplicateReversion) {
+                ActiveReversions.Remove(diff.File.Id);
                 FolderWatcherService.Unlock(diff.File);
             }
         }

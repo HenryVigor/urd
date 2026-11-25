@@ -5,11 +5,8 @@ using Android.OS;
 using Android.Provider;
 using SQLiteNetExtensions.Extensions;
 
-// TODO: Review how this works if the root directory is set to be watched and
-// whether that should be allowed. Ensure null Directory.GetParent() is handled
-// properly.
-
-// TODO: Split into multiple classes for clarity?
+// Post-Alpha TODO: Split into multiple classes for clarity? Can probably leave
+// this until I consider adding support for more platforms.
 
 [Service(
     Exported = false,
@@ -155,7 +152,7 @@ public class FolderWatcherService : Service {
     public static async Task<bool> Lock(File file) {
         if (Instance == null) return false;
 
-        string path = file.Path;
+        string path = PathUtil.Normalize(file.Path);
 
         if (Instance.LockedFilePaths.ContainsKey(path)) return false;
 
@@ -170,7 +167,8 @@ public class FolderWatcherService : Service {
     public static bool Unlock(File file) {
         if (Instance == null) return false;
 
-        return Instance.LockedFilePaths.TryRemove(file.Path, out _);
+        string path = PathUtil.Normalize(file.Path);
+        return Instance.LockedFilePaths.TryRemove(path, out _);
     }
 
     static async Task<bool> Start() {
@@ -198,6 +196,16 @@ public class FolderWatcherService : Service {
     bool AddWatcher(string path) {
         FileSystemWatcher? watcher = null;
         try {
+            path = PathUtil.Normalize(path);
+
+            if (PathUtil.IsRoot(path)) {
+                Android.Util.Log.Warn(
+                    "FolderWatcher",
+                    $"Refusing to watch filesystem root: {path}"
+                );
+                return false;
+            }
+
             if (Watchers.ContainsKey(path) || !Directory.Exists(path)) {
                 return false;
             }
@@ -243,6 +251,8 @@ public class FolderWatcherService : Service {
     bool AddParentWatcherAt(string path) {
         FileSystemWatcher? watcher = null;
         try {
+            path = PathUtil.Normalize(path);
+
             if (ParentWatchers.ContainsKey(path)) return false;
 
             watcher = new(path);
@@ -283,6 +293,8 @@ public class FolderWatcherService : Service {
     /// </summary>
     /// <param name="path">Path to the updated file</param>
     void QueueProcessFileUpdate(string path) {
+        path = PathUtil.Normalize(path);
+
         if (LockedFilePaths.ContainsKey(path)) return;
 
         if (!Backup.IsTrackable(path)) return;
@@ -442,6 +454,8 @@ public class FolderWatcherService : Service {
     /// </summary>
     /// <param name="path">Path to the updated folder</param>
     void QueueProcessFolderUpdate(string path) {
+        path = PathUtil.Normalize(path);
+
         if (!Watchers.ContainsKey(path)) return;
 
         bool resetTimer = PendingParentChanges
@@ -554,6 +568,8 @@ public class FolderWatcherService : Service {
     }
 
     void RescanParentFolder(string path) {
+        path = PathUtil.Normalize(path);
+
         IEnumerable<string> childPaths = Watchers.Keys
             .Where(childPath => {
                 string? parent = Directory.GetParent(childPath)?.FullName;
@@ -567,6 +583,8 @@ public class FolderWatcherService : Service {
     }
 
     void RemoveWatcher(string path) {
+        path = PathUtil.Normalize(path);
+
         if (!Watchers.TryRemove(path, out FileSystemWatcher? watcher)) return;
 
         watcher.Dispose();
@@ -580,6 +598,7 @@ public class FolderWatcherService : Service {
         string? path = Directory.GetParent(childPath)?.FullName;
 
         if (path == null) return;
+        path = PathUtil.Normalize(path);
 
         bool hasMoreChildren = Watchers.Any(watcher => {
             string? parentPath = Directory.GetParent(watcher.Key)?.FullName;
@@ -609,6 +628,8 @@ public class FolderWatcherService : Service {
     }
 
     void RescanFolder(string path) {
+        path = PathUtil.Normalize(path);
+
         if (!ScanningFolders.TryAdd(path, 0)) return;
 
 

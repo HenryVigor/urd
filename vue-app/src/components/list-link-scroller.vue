@@ -1,7 +1,7 @@
 <template>
     <recycle-scroller
         v-slot="{ item }"
-        class="w-full flex-1 min-h-0 -my-2 pt-2 pb-1"
+        class="-my-2 min-h-0 w-full flex-1 pt-2 pb-1"
         :items="list"
         :item-size="44"
         key-field="Id"

@@ -31,6 +31,9 @@ public class FoldersController : Controller {
 
         try {
             Backup.AddFolder(data.path);
+        } catch (ArgumentException e) {
+            await SendBadRequest(e.Message);
+            return;
         } catch {
             await SendInternalServerError();
             return;
@@ -67,6 +70,18 @@ public class FoldersController : Controller {
         if (folder == null) {
             await SendNotFound();
             return;
+        }
+
+        if (folder.Files == null) {
+            await SendInternalServerError();
+            return;
+        }
+
+        foreach (File file in folder.Files) {
+            file.IsRestorable = !folder.Archived &&
+                file.Archived &&
+                !System.IO.File.Exists(file.Path)
+            ;
         }
 
         await SendJson(new { folder });

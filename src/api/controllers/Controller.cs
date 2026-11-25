@@ -24,9 +24,9 @@ public abstract class Controller : WebApiController {
         await SendJson(new { status = "ok" });
     }
 
-    protected async Task SendBadRequest() {
+    protected async Task SendBadRequest(string? message = null) {
         Response.StatusCode = 400;
-        await SendJson(new { error = "Bad Request" });
+        await SendJson(new { error = message ?? "Bad Request" });
     }
 
     protected async Task SendNotFound() {

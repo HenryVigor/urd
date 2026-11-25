@@ -1,37 +1,10 @@
 <template>
     <button
-        class="border-3 rounded-full bg-blue-300"
-        :class="[head ? 'border-4' : '', diff.IsSnapshot ? 'bg-green-600' : '']"
+        :class="buttonClass"
         :style="{ width: `${size}px`, height: `${size}px` }"
-        @click="rollBack(diff)"
+        @click="$emit('click')"
     >
-        <template v-if="head">
-            <font-awesome-icon
-                v-if="diff.IsSnapshot"
-                :icon="faCamera"
-                class="text-lg pt-1"
-            />
-
-            <font-awesome-icon
-                v-else
-                :icon="faCircle"
-                class="text-lg pt-1.25"
-            />
-        </template>
-
-        <template v-else>
-            <font-awesome-icon
-                v-if="diff.IsSnapshot"
-                :icon="faCameraRegular"
-                class="text-lg pt-1"
-            />
-
-            <font-awesome-icon
-                v-else
-                :icon="faCircleRegular"
-                class="text-lg pt-1.25"
-            />
-        </template>
+        <font-awesome-icon :icon="icon" :class="iconClass" />
     </button>
 </template>
 
@@ -42,7 +15,8 @@ import {
 } from '@fortawesome/free-regular-svg-icons'
 import { faCamera, faCircle } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
-import { post } from '@/util/helpers'
+import { clsx as cn } from 'clsx'
+import { computed } from 'vue'
 
 const props = defineProps({
     diff: {
@@ -56,7 +30,34 @@ const props = defineProps({
     head: Boolean,
 })
 
-async function rollBack(diff) {
-    await post('files/roll-back', { diffId: diff.Id })
-}
+defineEmits(['click'])
+
+const buttonClass = computed(() => {
+    let bg
+
+    if (props.diff.IsSnapshot) {
+        bg = props.diff.Message ? 'bg-green-600' : 'bg-green-500'
+    } else {
+        bg = props.diff.Message ? 'bg-blue-400' : 'bg-blue-300'
+    }
+
+    return cn(
+        'flex items-center justify-center rounded-full',
+        bg,
+        props.head ? 'border-4' : 'border-3',
+    )
+})
+
+const icon = computed(() => {
+    if (props.diff.IsSnapshot) return props.head ? faCamera : faCameraRegular
+
+    return props.head ? faCircle : faCircleRegular
+})
+
+const iconClass = computed(() => {
+    return cn('!size-1/2', {
+        'rounded-full border-2 border-[rgba(0,0,0,0.7)] p-[10%]':
+            props.diff.Message,
+    })
+})
 </script>
