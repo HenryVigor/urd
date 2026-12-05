@@ -1,0 +1,27 @@
+{
+    "words": [
+        "appicon",
+        "appiconfg",
+        "appiconset",
+        "fortawesome",
+        "maccatalyst",
+        "Newtonsoft",
+        "oklab",
+        "overscan",
+        "rescap",
+        "tanstack",
+        "targetentrypoint",
+        "targetnametoken",
+        "unarchived",
+        "Vetur",
+        "Vite",
+        "wayfinder",
+        "wwwroot",
+        "xcassets",
+        "Xmark",
+    ],
+    "useGitignore": true,
+    "ignorePaths": [
+        "**/*.svg",
+    ],
+}
