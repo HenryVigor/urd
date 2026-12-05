@@ -1,0 +1,32 @@
+{
+    "words": [
+        "accessibilities",
+        "appicon",
+        "appiconfg",
+        "appiconset",
+        "fortawesome",
+        "maccatalyst",
+        "Newtonsoft",
+        "notsupported",
+        "oklab",
+        "overscan",
+        "rescap",
+        "Stylesheet",
+        "tanstack",
+        "targetentrypoint",
+        "targetnametoken",
+        "unarchived",
+        "Vetur",
+        "Vite",
+        "wayfinder",
+        "wwwroot",
+        "xcassets",
+        "Xmark"
+    ],
+    "useGitignore": true,
+    "ignorePaths": [
+        "**/*.svg",
+        ".gitignore",
+        ".git/**"
+    ]
+}

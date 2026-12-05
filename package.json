@@ -2,6 +2,10 @@
   "scripts": {
     "format": "npm run format:backend && npm run format:frontend",
     "format:backend": "dotnet format",
-    "format:frontend": "npm --prefix vue-app run format"
+    "format:frontend": "npm --prefix vue-app run format",
+    "spellcheck": "cspell --dot ."
+  },
+  "devDependencies": {
+    "cspell": "^10.7.0"
   }
 }
