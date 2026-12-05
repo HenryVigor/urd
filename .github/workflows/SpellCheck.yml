@@ -1,0 +1,13 @@
+name: Spell Check
+on:
+  pull_request:
+
+jobs:
+  cspell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: streetsidesoftware/cspell-action@v9
+        with:
+          incremental_files_only: true
+          check_dot_files: true
