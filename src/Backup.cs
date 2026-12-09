@@ -99,6 +99,7 @@ public static class Backup {
 
             // Start watcher
             FolderWatcherService.Watch(folder);
+            DataChangeSignal.Notify();
         }
     }
 
@@ -166,6 +167,8 @@ public static class Backup {
                     e
                 );
             }
+
+            DataChangeSignal.Notify();
         }
     }
 
@@ -173,6 +176,7 @@ public static class Backup {
         lock (Database.WriteLock) {
             try {
                 Diff.CreateDiff(file);
+                DataChangeSignal.Notify();
             } catch (Exception e) {
                 throw new Exception("Failed to create diff.", e);
             }
@@ -202,6 +206,7 @@ public static class Backup {
             }
 
             FolderWatcherService.StopWatching(folder);
+            if (archivedFilesCount != -1) DataChangeSignal.Notify();
 
             return archivedFilesCount;
         }
@@ -218,6 +223,7 @@ public static class Backup {
             if (archived) {
                 file.Archived = true;
                 file.RestoreWithFolder = restoreWithFolder;
+                DataChangeSignal.Notify();
             }
 
             return archived;
@@ -260,7 +266,7 @@ public static class Backup {
 
             foreach (File file in files) {
                 try {
-                    await Restore(file);
+                    await RestoreFile(file);
                 } catch (Exception e) {
                     Console.WriteLine($"Could not restore {file.Path}: {e}");
                 }
@@ -272,10 +278,17 @@ public static class Backup {
                 "An error occurred while restoring a folder.",
                 e
             );
+        } finally {
+            DataChangeSignal.Notify();
         }
     }
 
     public static async Task Restore(File file) {
+        await RestoreFile(file);
+        DataChangeSignal.Notify();
+    }
+
+    static async Task RestoreFile(File file) {
         try {
             await Diff.Restore(file);
 
@@ -323,6 +336,7 @@ public static class Backup {
 
 
             Database.Connection.Delete(folder, recursive: true);
+            DataChangeSignal.Notify();
 
             foreach (string path in diffFiles) {
                 try {
@@ -367,6 +381,7 @@ public static class Backup {
             List<string> diffFiles = Diff.GetDiffFiles(file);
 
             Database.Connection.Delete(file, recursive: true);
+            DataChangeSignal.Notify();
 
             foreach (string path in diffFiles) {
                 try {
@@ -413,6 +428,8 @@ public static class Backup {
                     Database.Connection.Execute(sql, args);
                 }
             });
+
+            DataChangeSignal.Notify();
         }
     }
 

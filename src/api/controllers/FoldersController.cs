@@ -122,6 +122,7 @@ public class FoldersController : Controller {
             return;
         }
 
+        DataChangeSignal.Notify();
         await SendOk();
     }
 

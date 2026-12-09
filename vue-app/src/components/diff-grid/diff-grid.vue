@@ -1,4 +1,3 @@
-<!-- TODO: Test with very long rows of data to determine whether horizontal branch label / date virtualization is necessary -->
 <template>
     <div ref="scrollEl" class="h-full w-full overflow-auto">
         <div

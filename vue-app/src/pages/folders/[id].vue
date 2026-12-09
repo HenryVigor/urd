@@ -107,7 +107,7 @@ import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
 import Marquee from '@/components/marquee.vue'
 import Layout from '@/layouts/layout.vue'
-import { get } from '@/util/helpers'
+import { get, waitForDataChanges } from '@/util/helpers'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
 
 const route = useRoute()
@@ -118,7 +118,8 @@ const folder = ref(cachedFolder?.Id === Number(folderId) ? cachedFolder : null)
 const refreshing = ref(false)
 const longLoad = ref(false)
 
-let refreshTimer = null
+let refreshPending = false
+const changeController = new AbortController()
 
 const trackedFiles = computed(() => {
     return _.filter(folder.value?.Files, { Archived: false })
@@ -142,7 +143,13 @@ onMounted(async () => {
     try {
         loadIndicatorTimer = setTimeout(() => (longLoad.value = true), 300)
 
+        const change = await get('changes?since=-1', changeController.signal)
         await refresh()
+        void waitForDataChanges(
+            refresh,
+            changeController.signal,
+            change.version,
+        )
     } finally {
         nextTick()
         clearTimeout(loadIndicatorTimer)
@@ -150,22 +157,28 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-    clearTimeout(refreshTimer)
+    changeController.abort()
 })
 
 async function refresh() {
-    if (refreshing.value) return
+    if (refreshing.value) {
+        refreshPending = true
+
+        return
+    }
 
     refreshing.value = true
 
     try {
-        const response = await get(`folders/${folderId}`)
-        folder.value = response.folder
+        do {
+            refreshPending = false
+
+            const response = await get(`folders/${folderId}`)
+            folder.value = response.folder
+        } while (refreshPending)
     } finally {
         refreshing.value = false
     }
-
-    refreshTimer = setTimeout(refresh, 1000)
 }
 
 function _destroy(file) {

@@ -20,6 +20,8 @@
             @destroy="$emit('destroy', folder)"
             @archive="$emit('archive', folder)"
             @restore="$emit('restore', folder)"
+            @restore-start="$emit('restore-start', folder)"
+            @restore-end="$emit('restore-end', folder)"
             @rename="$emit('rename', folder, $event)"
         />
     </list-link-scroller>
@@ -37,5 +39,12 @@ defineProps({
     },
 })
 
-defineEmits(['destroy', 'archive', 'restore', 'rename'])
+defineEmits([
+    'destroy',
+    'archive',
+    'restore',
+    'restore-start',
+    'restore-end',
+    'rename',
+])
 </script>

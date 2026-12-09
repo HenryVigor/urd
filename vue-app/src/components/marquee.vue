@@ -1,3 +1,4 @@
+<!-- TODO: Fix marquee not taking effect when elements on page change (when new branch in created on diff grid) -->
 <template>
     <div
         ref="containerEl"

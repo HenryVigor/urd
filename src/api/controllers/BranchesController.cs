@@ -38,6 +38,7 @@ public class BranchesController : Controller {
             return;
         }
 
+        DataChangeSignal.Notify();
         await SendOk();
     }
 

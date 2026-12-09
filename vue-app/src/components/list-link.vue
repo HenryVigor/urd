@@ -1,5 +1,4 @@
 <!-- TODO: Ensure updating indicators show up on correct list links when list changes -->
-<!-- TODO: Keep folder in list after restoring until all files are also restored -->
 <!-- TODO: Investigate both folders disappearing for a moment when one was archived -->
 <template>
     <div class="h-10">
@@ -184,7 +183,14 @@ const props = defineProps({
     hideRestoreButton: Boolean,
 })
 
-const emit = defineEmits(['destroy', 'archive', 'restore', 'rename'])
+const emit = defineEmits([
+    'destroy',
+    'archive',
+    'restore',
+    'restore-start',
+    'restore-end',
+    'rename',
+])
 
 const mode = ref('')
 
@@ -263,6 +269,7 @@ async function restore() {
 
     mode.value = ''
     restoring.value = true
+    emit('restore-start')
 
     try {
         await post(`${props.routePrefix}/${props.id}/restore`)
@@ -272,6 +279,7 @@ async function restore() {
         console.error(`An error occurred while restoring: ${e}`)
     } finally {
         restoring.value = false
+        emit('restore-end')
     }
 }
 

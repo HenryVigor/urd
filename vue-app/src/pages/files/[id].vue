@@ -68,7 +68,7 @@ import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
 import Marquee from '@/components/marquee.vue'
 import Layout from '@/layouts/layout.vue'
-import { get } from '@/util/helpers'
+import { get, waitForDataChanges } from '@/util/helpers'
 
 const route = useRoute()
 
@@ -76,7 +76,8 @@ const file = ref(window.history.state.file)
 const longLoad = ref(false)
 const refreshing = ref(false)
 
-let refreshTimer = null
+let refreshPending = false
+const changeController = new AbortController()
 
 onMounted(async () => {
     let loadIndicatorTimer
@@ -84,7 +85,13 @@ onMounted(async () => {
     try {
         loadIndicatorTimer = setTimeout(() => (longLoad.value = true), 300)
 
+        const change = await get('changes?since=-1', changeController.signal)
         await refresh()
+        void waitForDataChanges(
+            refresh,
+            changeController.signal,
+            change.version,
+        )
     } finally {
         nextTick()
         clearTimeout(loadIndicatorTimer)
@@ -92,7 +99,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-    clearTimeout(refreshTimer)
+    changeController.abort()
 })
 
 const systemName = computed(() => {
@@ -100,24 +107,30 @@ const systemName = computed(() => {
 })
 
 async function refresh() {
-    if (refreshing.value) return
+    if (refreshing.value) {
+        refreshPending = true
+
+        return
+    }
 
     refreshing.value = true
 
     try {
-        const response = await get(`files/${route.params.id}`)
+        do {
+            refreshPending = false
 
-        file.value = {
-            ...response.file,
+            const response = await get(`files/${route.params.id}`)
 
-            // Folder is ignored in backend json. Keep the previous value.
-            Folder: file.value.Folder,
-        }
+            file.value = {
+                ...response.file,
+
+                // Folder is ignored in backend json. Keep the previous value.
+                Folder: file.value.Folder,
+            }
+        } while (refreshPending)
     } finally {
         refreshing.value = false
     }
-
-    refreshTimer = setTimeout(refresh, 5000)
 }
 
 function _revert(diff) {

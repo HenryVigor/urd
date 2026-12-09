@@ -93,6 +93,7 @@ public static class Diff {
         await _Revert(diff, overwrite: true);
 
         SetHead(diff);
+        DataChangeSignal.Notify();
     }
 
     public static async Task Restore(File file) {

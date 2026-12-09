@@ -61,6 +61,8 @@
                 :folders="archivedFolders"
                 @destroy="_destroy"
                 @restore="_restore"
+                @restore-start="_restoreStart"
+                @restore-end="_restoreEnd"
                 @rename="_rename"
             />
         </template>
@@ -99,7 +101,7 @@ import FolderLinkScroller from '@/components/folder-link-scroller.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
 import Layout from '@/layouts/layout.vue'
-import { get, post } from '@/util/helpers'
+import { get, post, waitForDataChanges } from '@/util/helpers'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
 
 const route = useRoute()
@@ -107,6 +109,7 @@ const folders = ref(null)
 const refreshing = ref(false)
 const mode = ref(route.query.mode ?? 'tracked')
 const longLoad = ref(false)
+const restoringFolderIds = ref(new Set())
 
 const trackedFolders = computed(() => {
     return _.filter(folders.value, { Archived: false })
@@ -115,7 +118,8 @@ const archivedFolders = computed(() => {
     return _.filter(folders.value, { Archived: true })
 })
 
-let refreshTimer = null
+let refreshPending = false
+const changeController = new AbortController()
 
 onMounted(async () => {
     let loadIndicatorTimer
@@ -123,7 +127,13 @@ onMounted(async () => {
     try {
         loadIndicatorTimer = setTimeout(() => (longLoad.value = true), 300)
 
+        const change = await get('changes?since=-1', changeController.signal)
         await refresh()
+        void waitForDataChanges(
+            refresh,
+            changeController.signal,
+            change.version,
+        )
     } finally {
         nextTick()
         clearTimeout(loadIndicatorTimer)
@@ -131,7 +141,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-    clearTimeout(refreshTimer)
+    changeController.abort()
 })
 
 const headerText = computed(() => {
@@ -149,17 +159,33 @@ async function newFolder() {
 }
 
 async function refresh() {
-    if (refreshing.value) return
+    if (refreshing.value) {
+        refreshPending = true
+
+        return
+    }
 
     refreshing.value = true
 
     try {
-        folders.value = await get('folders')
+        do {
+            refreshPending = false
+
+            folders.value = (await get('folders')).map((folder) => {
+                if (restoringFolderIds.value.has(folder.Id)) {
+                    folder.Archived = true
+                }
+
+                return folder
+            })
+        } while (refreshPending)
+
+        if (mode.value == 'archived' && archivedFolders.value.length == 0) {
+            mode.value = 'tracked'
+        }
     } finally {
         refreshing.value = false
     }
-
-    refreshTimer = setTimeout(refresh, 1000)
 }
 
 function _destroy(folder) {
@@ -173,7 +199,20 @@ function _archive(folder) {
 }
 
 function _restore(folder) {
-    _.find(folders.value, folder).Archived = false
+    const restoredFolder = _.find(folders.value, { Id: folder.Id })
+
+    if (restoredFolder) restoredFolder.Archived = false
+
+    if (archivedFolders.value.length == 0) mode.value = 'tracked'
+}
+
+function _restoreStart(folder) {
+    restoringFolderIds.value.add(folder.Id)
+}
+
+async function _restoreEnd(folder) {
+    restoringFolderIds.value.delete(folder.Id)
+    await refresh()
 
     if (archivedFolders.value.length == 0) mode.value = 'tracked'
 }

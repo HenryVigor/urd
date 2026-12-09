@@ -2,6 +2,7 @@ export async function get(path: string, signal?: AbortSignal) {
     const response = await fetch(`http://localhost:5001/api/${path}`, {
         headers: { Accept: 'application/json' },
         signal,
+        cache: 'no-store',
     })
 
     if (!response.ok) {
@@ -9,6 +10,34 @@ export async function get(path: string, signal?: AbortSignal) {
     }
 
     return response.json()
+}
+
+export async function waitForDataChanges(
+    onChange: () => Promise<void>,
+    signal: AbortSignal,
+    initialVersion: number,
+) {
+    let version = initialVersion
+
+    while (!signal.aborted) {
+        try {
+            const change = await get(`changes?since=${version}`, signal)
+
+            if (change.version !== version) {
+                await onChange()
+                version = change.version
+            }
+        } catch (error) {
+            if (signal.aborted) return
+
+            console.error(
+                'An error occurred while waiting for data changes:',
+                error,
+            )
+
+            await new Promise((resolve) => setTimeout(resolve, 1000))
+        }
+    }
 }
 
 export async function patch(path: string, body: object) {
@@ -23,9 +52,7 @@ export async function patch(path: string, body: object) {
     }
 
     // No content to parse
-    if (response.status === 204) {
-        return null
-    }
+    if (response.status === 204) return null
 
     const text = await response.text()
 

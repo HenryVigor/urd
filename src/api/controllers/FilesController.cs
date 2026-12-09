@@ -39,6 +39,7 @@ public class FilesController : Controller {
             return;
         }
 
+        DataChangeSignal.Notify();
         await SendOk();
     }
 

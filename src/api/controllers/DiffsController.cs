@@ -79,6 +79,7 @@ public class DiffsController : Controller {
             return;
         }
 
+        DataChangeSignal.Notify();
         await SendOk();
     }
 
