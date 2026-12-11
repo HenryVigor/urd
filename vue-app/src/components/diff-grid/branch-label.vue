@@ -4,7 +4,13 @@
         class="text-xs font-bold italic"
         :style="value.style"
     >
-        <button class="flex h-6 w-full items-start" @click="$emit('click')">
+        <button
+            class="flex h-6 w-full items-start"
+            :style="
+                value.extendsToEnd ? undefined : { maxWidth: value.style.width }
+            "
+            @click="$emit('click')"
+        >
             <marquee
                 :expand="value.extendsToEnd"
                 :right-padding="value.rightPadding"

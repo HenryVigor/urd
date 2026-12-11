@@ -1,13 +1,14 @@
-<!-- TODO: Fix marquee not taking effect when elements on page change (when new branch in created on diff grid) -->
 <template>
     <div
         ref="containerEl"
-        class="flex whitespace-nowrap"
-        :class="props.expand ? 'w-max overflow-visible' : 'overflow-hidden'"
+        class="flex min-w-0 whitespace-nowrap"
+        :class="
+            props.expand ? 'w-max overflow-visible' : 'w-full overflow-hidden'
+        "
     >
         <span
             ref="contentEl"
-            class="inline-block pr-[0.2em]"
+            class="inline-block w-max min-w-0 pr-[0.2em]"
             :class="[
                 { marquee: overflow > 0 && !props.expand },
                 props.center ? 'mx-auto' : '',
