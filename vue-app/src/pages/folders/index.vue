@@ -1,3 +1,4 @@
+<!-- TODO: Indicate when a folder is in the process of being added -->
 <template>
     <layout>
         <template #header-left>
@@ -59,11 +60,12 @@
             <folder-link-scroller
                 v-if="archivedFolders.length"
                 :folders="archivedFolders"
+                :pending-actions="pendingFolderActions"
                 @destroy="_destroy"
                 @restore="_restore"
-                @restore-start="_restoreStart"
-                @restore-end="_restoreEnd"
                 @rename="_rename"
+                @update-start="_updateStart"
+                :complete-update="_updateEnd"
             />
         </template>
 
@@ -71,8 +73,11 @@
             <folder-link-scroller
                 v-if="trackedFolders.length"
                 :folders="trackedFolders"
+                :pending-actions="pendingFolderActions"
                 @archive="_archive"
                 @rename="_rename"
+                @update-start="_updateStart"
+                :complete-update="_updateEnd"
             />
 
             <button v-else @click="newFolder" class="h-full w-full">
@@ -109,7 +114,7 @@ const folders = ref(null)
 const refreshing = ref(false)
 const mode = ref(route.query.mode ?? 'tracked')
 const longLoad = ref(false)
-const restoringFolderIds = ref(new Set())
+const pendingFolderActions = ref(new Map())
 
 const trackedFolders = computed(() => {
     return _.filter(folders.value, { Archived: false })
@@ -171,13 +176,20 @@ async function refresh() {
         do {
             refreshPending = false
 
-            folders.value = (await get('folders')).map((folder) => {
-                if (restoringFolderIds.value.has(folder.Id)) {
-                    folder.Archived = true
-                }
+            const refreshedFolders = await get('folders')
 
-                return folder
+            pendingFolderActions.value.forEach(({ action, item }, id) => {
+                let folder = _.find(refreshedFolders, { Id: id })
+
+                if (!folder) {
+                    folder = { ...item }
+                    refreshedFolders.push(folder)
+                } else if (action == 'archive' || action == 'restore') {
+                    folder.Archived = item.Archived
+                } else if (action == 'rename') folder.Name = item.Name
             })
+
+            folders.value = refreshedFolders
         } while (refreshPending)
 
         if (mode.value == 'archived' && archivedFolders.value.length == 0) {
@@ -195,7 +207,9 @@ function _destroy(folder) {
 }
 
 function _archive(folder) {
-    _.find(folders.value, folder).Archived = true
+    const archivedFolder = _.find(folders.value, { Id: folder.Id })
+
+    if (archivedFolder) archivedFolder.Archived = true
 }
 
 function _restore(folder) {
@@ -206,18 +220,28 @@ function _restore(folder) {
     if (archivedFolders.value.length == 0) mode.value = 'tracked'
 }
 
-function _restoreStart(folder) {
-    restoringFolderIds.value.add(folder.Id)
+function _updateStart(folder, action) {
+    const currentFolder = _.find(folders.value, { Id: folder.Id }) ?? folder
+
+    pendingFolderActions.value.set(folder.Id, {
+        action,
+        item: { ...currentFolder },
+    })
 }
 
-async function _restoreEnd(folder) {
-    restoringFolderIds.value.delete(folder.Id)
+async function _updateEnd(folder) {
+    pendingFolderActions.value.delete(folder.Id)
+
     await refresh()
 
-    if (archivedFolders.value.length == 0) mode.value = 'tracked'
+    if (mode.value == 'archived' && archivedFolders.value.length == 0) {
+        mode.value = 'tracked'
+    }
 }
 
 function _rename(folder, newName) {
-    _.find(folders.value, folder).Name = newName
+    const renamedFolder = _.find(folders.value, { Id: folder.Id })
+
+    if (renamedFolder) renamedFolder.Name = newName
 }
 </script>

@@ -60,9 +60,12 @@
                 v-if="archivedFiles.length"
                 :files="archivedFiles"
                 :folder="folder"
+                :pending-actions="pendingFileActions"
                 @destroy="_destroy"
                 @restore="_restore"
                 @rename="_rename"
+                @update-start="_updateStart"
+                :complete-update="_updateEnd"
             />
 
             <load-indicator
@@ -78,7 +81,10 @@
                 v-if="trackedFiles.length"
                 :files="trackedFiles"
                 :folder="folder"
+                :pending-actions="pendingFileActions"
                 @rename="_rename"
+                @update-start="_updateStart"
+                :complete-update="_updateEnd"
             />
 
             <load-indicator
@@ -117,6 +123,7 @@ const cachedFolder = window.history.state?.folder
 const folder = ref(cachedFolder?.Id === Number(folderId) ? cachedFolder : null)
 const refreshing = ref(false)
 const longLoad = ref(false)
+const pendingFileActions = ref(new Map())
 
 let refreshPending = false
 const changeController = new AbortController()
@@ -174,6 +181,18 @@ async function refresh() {
             refreshPending = false
 
             const response = await get(`folders/${folderId}`)
+
+            pendingFileActions.value.forEach(({ action, item }, id) => {
+                let file = _.find(response.folder.Files, { Id: id })
+
+                if (!file) {
+                    file = { ...item }
+                    response.folder.Files.push(file)
+                } else if (action == 'archive' || action == 'restore') {
+                    file.Archived = item.Archived
+                } else if (action == 'rename') file.Name = item.Name
+            })
+
             folder.value = response.folder
         } while (refreshPending)
     } finally {
@@ -188,12 +207,33 @@ function _destroy(file) {
 }
 
 function _restore(file) {
-    _.find(folder.value.Files, file).Archived = false
+    const restoredFile = _.find(folder.value.Files, { Id: file.Id })
+
+    if (restoredFile) restoredFile.Archived = false
+
+    if (archivedFiles.value.length == 0) mode.value = 'tracked'
+}
+
+function _updateStart(file, action) {
+    const currentFile = _.find(folder.value.Files, { Id: file.Id }) ?? file
+
+    pendingFileActions.value.set(file.Id, {
+        action,
+        item: { ...currentFile },
+    })
+}
+
+async function _updateEnd(file) {
+    pendingFileActions.value.delete(file.Id)
+
+    await refresh()
 
     if (archivedFiles.value.length == 0) mode.value = 'tracked'
 }
 
 function _rename(file, newName) {
-    _.find(folder.value.Files, file).Name = newName
+    const renamedFile = _.find(folder.value.Files, { Id: file.Id })
+
+    if (renamedFile) renamedFile.Name = newName
 }
 </script>

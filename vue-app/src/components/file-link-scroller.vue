@@ -1,11 +1,14 @@
 <template>
     <list-link-scroller v-slot="{ item: file }" :list="files">
         <list-link
+            :key="file.Id"
             :id="file.Id"
             :name="file.Name"
             :path="file.Path"
             :archived="file.Archived"
             :restorable="file.IsRestorable"
+            :pending-action="pendingActions.get(file.Id)?.action"
+            :complete-update="(action) => props.completeUpdate(file, action)"
             :current-icon="faFileLines"
             :archived-icon="faFileZipper"
             route-prefix="files"
@@ -14,6 +17,7 @@
             @destroy="$emit('destroy', file)"
             @restore="$emit('restore', file)"
             @rename="$emit('rename', file, $event)"
+            @update-start="$emit('update-start', file, $event)"
         />
     </list-link-scroller>
 </template>
@@ -33,9 +37,17 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    pendingActions: {
+        type: Map,
+        default: () => new Map(),
+    },
+    completeUpdate: {
+        type: Function,
+        required: true,
+    },
 })
 
-defineEmits(['destroy', 'restore', 'rename'])
+defineEmits(['destroy', 'restore', 'rename', 'update-start'])
 
 const pick = ({ Id, Name, Path, Archived }) => ({ Id, Name, Path, Archived })
 

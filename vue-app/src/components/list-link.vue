@@ -1,5 +1,3 @@
-<!-- TODO: Ensure updating indicators show up on correct list links when list changes -->
-<!-- TODO: Investigate both folders disappearing for a moment when one was archived -->
 <template>
     <div class="h-10">
         <!-- Delete mode -->
@@ -54,7 +52,7 @@
                 ref="nameInput"
                 v-model="form.name"
                 placeholder="New name"
-                class="w-full rounded border px-4"
+                class="w-full rounded border px-4 placeholder:text-gray-600"
                 @keyup.enter="rename"
             />
         </list-link-mode>
@@ -63,47 +61,47 @@
         <div v-else class="flex h-full gap-1">
             <icon-button
                 v-if="archived"
-                :icon="destroying ? faSpinner : faTrashCan"
+                :icon="isDestroying ? faSpinner : faTrashCan"
                 :disabled="updating"
-                :spin="destroying"
+                :spin="isDestroying"
                 :icon-class="[
                     'text-xl',
-                    destroying ? 'text-gray-500' : 'text-red-600',
+                    isDestroying ? 'text-gray-500' : 'text-red-600',
                 ]"
                 @click="mode = 'delete'"
             />
 
             <icon-button
                 v-if="!archived && !hideArchiveButton"
-                :icon="archiving ? faSpinner : faBoxOpen"
+                :icon="isArchiving ? faSpinner : faBoxOpen"
                 :disabled="updating"
-                :spin="archiving"
+                :spin="isArchiving"
                 :icon-class="[
                     'text-xl',
-                    restoring ? 'text-gray-500' : 'text-gray-600',
+                    isArchiving ? 'text-gray-500' : 'text-gray-600',
                 ]"
                 @click="mode = 'archive'"
             />
 
             <icon-button
                 v-if="archived && !hideRestoreButton"
-                :icon="restoring ? faSpinner : faRotateLeft"
+                :icon="isRestoring ? faSpinner : faRotateLeft"
                 :disabled="!restorable || updating"
-                :spin="restoring"
+                :spin="isRestoring"
                 :icon-class="[
                     'text-xl',
-                    restoring ? 'text-gray-500' : 'text-green-700',
+                    isRestoring ? 'text-gray-500' : 'text-green-700',
                 ]"
                 @click="mode = 'restore'"
             />
 
             <icon-button
-                :icon="renaming ? faSpinner : faPencilAlt"
+                :icon="isRenaming ? faSpinner : faPencilAlt"
                 :disabled="updating"
-                :spin="renaming"
+                :spin="isRenaming"
                 :icon-class="[
                     'text-xl',
-                    renaming ? 'text-gray-500' : 'text-yellow-500',
+                    isRenaming ? 'text-gray-500' : 'text-yellow-500',
                 ]"
                 @click="mode = 'edit'"
             />
@@ -179,6 +177,14 @@ const props = defineProps({
     },
     archived: Boolean,
     restorable: Boolean,
+    pendingAction: {
+        type: String,
+        default: '',
+    },
+    completeUpdate: {
+        type: Function,
+        required: true,
+    },
     hideArchiveButton: Boolean,
     hideRestoreButton: Boolean,
 })
@@ -187,9 +193,8 @@ const emit = defineEmits([
     'destroy',
     'archive',
     'restore',
-    'restore-start',
-    'restore-end',
     'rename',
+    'update-start',
 ])
 
 const mode = ref('')
@@ -224,80 +229,113 @@ const form = ref({
     name: props.name,
 })
 
-const updating = computed(() => {
+const activeAction = computed(() => {
     return (
-        destroying.value || archiving.value || restoring.value || renaming.value
+        props.pendingAction ||
+        (destroying.value && 'destroy') ||
+        (archiving.value && 'archive') ||
+        (restoring.value && 'restore') ||
+        (renaming.value && 'rename') ||
+        ''
     )
 })
+
+const isDestroying = computed(() => activeAction.value == 'destroy')
+const isArchiving = computed(() => activeAction.value == 'archive')
+const isRestoring = computed(() => activeAction.value == 'restore')
+const isRenaming = computed(() => activeAction.value == 'rename')
+const updating = computed(() => activeAction.value != '')
 
 async function destroy() {
     if (updating.value) return
 
+    const id = props.id
+    const routePrefix = props.routePrefix
+    const completeUpdate = props.completeUpdate
+
     mode.value = ''
     destroying.value = true
+    emit('update-start', 'destroy')
 
     try {
-        await del(`${props.routePrefix}/${props.id}`)
+        await del(`${routePrefix}/${id}`)
 
         emit('destroy')
     } catch (e) {
         console.error(`An error occurred while deleting: ${e}`)
     } finally {
         destroying.value = false
+        completeUpdate('destroy')
     }
 }
 
 async function archive() {
     if (updating.value) return
 
+    const id = props.id
+    const routePrefix = props.routePrefix
+    const completeUpdate = props.completeUpdate
+
     mode.value = ''
     archiving.value = true
+    emit('update-start', 'archive')
 
     try {
-        await post(`${props.routePrefix}/${props.id}/archive`)
+        await post(`${routePrefix}/${id}/archive`)
 
         emit('archive')
     } catch (e) {
-        console.error(`An error occurred while restoring: ${e}`)
+        console.error(`An error occurred while archiving: ${e}`)
     } finally {
         archiving.value = false
+        completeUpdate('archive')
     }
 }
 
 async function restore() {
     if (updating.value) return
 
+    const id = props.id
+    const routePrefix = props.routePrefix
+    const completeUpdate = props.completeUpdate
+
     mode.value = ''
     restoring.value = true
-    emit('restore-start')
+    emit('update-start', 'restore')
 
     try {
-        await post(`${props.routePrefix}/${props.id}/restore`)
+        await post(`${routePrefix}/${id}/restore`)
 
         emit('restore')
     } catch (e) {
         console.error(`An error occurred while restoring: ${e}`)
     } finally {
         restoring.value = false
-        emit('restore-end')
+        completeUpdate('restore')
     }
 }
 
 async function rename() {
     if (updating.value) return
 
+    const id = props.id
+    const routePrefix = props.routePrefix
+    const completeUpdate = props.completeUpdate
+
     mode.value = ''
     renaming.value = true
+    emit('update-start', 'rename')
 
     try {
         const data = { name: form.value.name }
-        await patch(`${props.routePrefix}/${props.id}/rename`, data)
+        await patch(`${routePrefix}/${id}/rename`, data)
 
         emit('rename', form.value.name)
     } catch (e) {
         console.error(`An error occurred while renaming: ${e}`)
     } finally {
         renaming.value = false
+        completeUpdate('rename')
     }
 }
 </script>
