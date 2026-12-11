@@ -21,9 +21,11 @@
 
 		<!-- Display name -->
 		<ApplicationTitle>Urd</ApplicationTitle>
+		<ApplicationTitle Condition="'$(Configuration)' == 'Debug'">Urd (Dev)</ApplicationTitle>
 
 		<!-- App Identifier -->
 		<ApplicationId>com.hank.urd</ApplicationId>
+		<ApplicationId Condition="'$(Configuration)' == 'Debug'">com.hank.urd.debug</ApplicationId>
 
 		<!-- Versions -->
 		<ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
