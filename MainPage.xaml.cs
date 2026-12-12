@@ -5,13 +5,21 @@ public partial class MainPage : ContentPage {
         InitializeComponent();
 
 #if DEBUG
-        RootGrid.Children.Add(new WebView { Source = "http://localhost:5173/" });
+        string apiKey = Uri.EscapeDataString(ApiServer.GetApiKey());
+        RootGrid.Children.Add(new WebView {
+            Source = $"http://localhost:5173/?urdApiKey={apiKey}"
+        });
 #else
-        RootGrid.Children.Add(new HybridWebView
-        {
+        HybridWebView hybridWebView = new() {
             HybridRoot = "wwwroot",
             DefaultFile = "index.html"
-        });
+        };
+        hybridWebView.SetInvokeJavaScriptTarget(new ApiAuthBridge());
+        RootGrid.Children.Add(hybridWebView);
 #endif
     }
+}
+
+public sealed class ApiAuthBridge {
+    public string GetApiKey() => ApiServer.GetApiKey();
 }
