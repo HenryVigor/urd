@@ -48,8 +48,6 @@ public static class Diff {
         ".webp", ".wmv", ".xlsx", ".xz", ".zip",
     };
 
-    static HashSet<int> ActiveReversions = new();
-
     public static void Init(File file) {
         if (!Directory.Exists(GetDirectoryPath())) {
             Directory.CreateDirectory(GetDirectoryPath());
@@ -121,9 +119,16 @@ public static class Diff {
             );
         }
 
-        await _Revert(diff, overwrite: true);
-
-        SetHead(diff);
+        await _Revert(
+            diff,
+            overwrite: true,
+            afterRevert: file => {
+                lock (Database.WriteLock) {
+                    file.HeadDiffId = diff.Id;
+                    Database.Connection.Update(file);
+                }
+            }
+        );
         DataChangeSignal.Notify();
     }
 
@@ -168,7 +173,17 @@ public static class Diff {
             );
         }
 
-        await _Revert(diff, overwrite: false);
+        await _Revert(
+            diff,
+            overwrite: false,
+            afterRevert: file => {
+                lock (Database.WriteLock) {
+                    file.Archived = false;
+                    file.RestoreWithFolder = false;
+                    Database.Connection.Update(file);
+                }
+            }
+        );
     }
 
     public static List<string> GetDiffFiles(File file) {
@@ -395,28 +410,34 @@ public static class Diff {
         return tempFile;
     }
 
-    static async Task _Revert(FileDiff diff, bool overwrite) {
+    static async Task _Revert(
+        FileDiff diff,
+        bool overwrite,
+        Action<File> afterRevert
+    ) {
         EnsureDiffHasFile(diff);
 
-        bool duplicateReversion = false;
+        string? tempFile = null;
         try {
-            if (!ActiveReversions.Add(diff.File!.Id)) {
-                duplicateReversion = true;
+            tempFile = Reconstruct(diff);
+            using IDisposable fileLock = await FolderWatcherService.Lock(
+                diff.File!
+            );
 
-                throw new Exception(
-                    "Attempting to revert a file that already has a reversion" +
-                    $"in progress: {diff.File.Path}"
-                );
+            File file = Database.Connection.Find<File>(diff.File!.Id)
+                ?? throw new Exception(
+                    $"Could not retrieve file {diff.File.Id} for reversion."
+                )
+            ;
+
+            if (System.IO.File.Exists(file.Path)) {
+                Backup.Update(file);
             }
-
-            string tempFile = Reconstruct(diff);
-
-            await FolderWatcherService.Lock(diff.File);
 
             try {
                 System.IO.File.Move(
                     tempFile,
-                    diff.File.Path,
+                    file.Path,
                     overwrite: overwrite
                 );
             } catch (IOException e) {
@@ -425,15 +446,16 @@ public static class Diff {
                     e
                 );
             }
+
+            afterRevert(file);
         } catch (Exception e) {
             throw new Exception(
                 "An error occurred while attempting a reversion.",
                 e
             );
         } finally {
-            if (!duplicateReversion) {
-                ActiveReversions.Remove(diff.File!.Id);
-                FolderWatcherService.Unlock(diff.File);
+            if (tempFile != null && System.IO.File.Exists(tempFile)) {
+                System.IO.File.Delete(tempFile);
             }
         }
     }
