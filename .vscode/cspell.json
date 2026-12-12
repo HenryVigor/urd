@@ -1,0 +1,42 @@
+{
+    "words": [
+        "accessibilities",
+        "appicon",
+        "appiconfg",
+        "appiconset",
+        "clsx",
+        "DEVFLOW",
+        "fontawesome",
+        "fortawesome",
+        "knip",
+        "maccatalyst",
+        "Newtonsoft",
+        "notsupported",
+        "octodelta",
+        "Octodiff",
+        "octosig",
+        "oklab",
+        "overscan",
+        "Rescan",
+        "rescap",
+        "scroller",
+        "Stylesheet",
+        "tanstack",
+        "targetentrypoint",
+        "targetnametoken",
+        "unarchived",
+        "untrackable",
+        "Vetur",
+        "Vite",
+        "wayfinder",
+        "wwwroot",
+        "xcassets",
+        "Xmark"
+    ],
+    "useGitignore": true,
+    "ignorePaths": [
+        "**/*.svg",
+        ".gitignore",
+        ".git/**"
+    ]
+}
