@@ -28,10 +28,14 @@ public class FolderWatcherService : Service {
     readonly object NotificationLock = new();
     ConcurrentDictionary<string, FileSystemWatcher> Watchers = new();
     ConcurrentDictionary<string, FileSystemWatcher> ParentWatchers = new();
-    readonly ConcurrentDictionary<string, byte> LockedFilePaths = new();
     readonly ConcurrentDictionary<string, byte> ScanningFolders = new();
     int StartId;
     int NotificationScheduled = 0;
+
+    static readonly ConcurrentDictionary<
+        string,
+        SemaphoreSlim
+    > FileOperationLocks = new();
 
     readonly ConcurrentDictionary<
         string,
@@ -42,11 +46,6 @@ public class FolderWatcherService : Service {
         string,
         CancellationTokenSource
     > PendingParentChanges = new();
-
-    readonly ConcurrentDictionary<
-        string,
-        SemaphoreSlim
-    > FileUpdateLocks = new();
 
     readonly ConcurrentDictionary<
         string,
@@ -156,26 +155,30 @@ public class FolderWatcherService : Service {
         Instance.UpdateNotification();
     }
 
-    public static async Task<bool> Lock(File file) {
-        if (Instance == null) return false;
-
+    public static async Task<IDisposable> Lock(File file) {
         string path = PathUtil.Normalize(file.Path);
+        SemaphoreSlim fileLock = FileOperationLocks.GetOrAdd(
+            path,
+            _ => new SemaphoreSlim(1, 1)
+        );
 
-        if (Instance.LockedFilePaths.ContainsKey(path)) return false;
+        while (true) {
+            FolderWatcherService? instance = Instance;
+            if (instance != null && instance.PendingChanges.ContainsKey(path)) {
+                await Task.Delay(UPDATE_DELAY);
+                continue;
+            }
 
-        while (
-            Instance != null &&
-            Instance.PendingChanges.Keys.Contains(path)
-        ) await Task.Delay(UPDATE_DELAY);
+            await fileLock.WaitAsync();
 
-        return Instance != null && Instance.LockedFilePaths.TryAdd(path, 0);
-    }
+            instance = Instance;
+            if (
+                instance == null ||
+                !instance.PendingChanges.ContainsKey(path)
+            ) return new SemaphoreLease(fileLock);
 
-    public static bool Unlock(File file) {
-        if (Instance == null) return false;
-
-        string path = PathUtil.Normalize(file.Path);
-        return Instance.LockedFilePaths.TryRemove(path, out _);
+            fileLock.Release();
+        }
     }
 
     static async Task<bool> Start() {
@@ -302,8 +305,6 @@ public class FolderWatcherService : Service {
     void QueueProcessFileUpdate(string path) {
         path = PathUtil.Normalize(path);
 
-        if (LockedFilePaths.ContainsKey(path)) return;
-
         if (!Backup.IsTrackable(path)) return;
 
         bool resetTimer = PendingChanges
@@ -334,7 +335,7 @@ public class FolderWatcherService : Service {
     }
 
     async Task ProcessFileUpdate(string path) {
-        SemaphoreSlim updateLock = FileUpdateLocks.GetOrAdd(
+        SemaphoreSlim updateLock = FileOperationLocks.GetOrAdd(
             path,
             _ => new SemaphoreSlim(1, 1)
         );
@@ -816,5 +817,13 @@ public class FolderWatcherService : Service {
     sealed class RecentDeletes {
         public readonly HashSet<int> Ids = new();
         public long LastActivity;
+    }
+
+    sealed class SemaphoreLease(SemaphoreSlim semaphore) : IDisposable {
+        SemaphoreSlim? _semaphore = semaphore;
+
+        public void Dispose() {
+            Interlocked.Exchange(ref _semaphore, null)?.Release();
+        }
     }
 }

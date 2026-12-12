@@ -290,12 +290,6 @@ public static class Backup {
     static async Task RestoreFile(File file) {
         try {
             await Diff.Restore(file);
-
-            lock (Database.WriteLock) {
-                file.Archived = false;
-                file.RestoreWithFolder = false;
-                Database.Connection.Update(file);
-            }
         } catch (Exception e) {
             throw new Exception("An error occurred while restoring a file.", e);
         }
