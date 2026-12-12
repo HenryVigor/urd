@@ -5,6 +5,38 @@ using SQLiteNetExtensions.Extensions;
 
 // Post-Alpha TODO: Determine snapshot checkpoint method/frequency
 public static class Diff {
+    const string RECONSTRUCT_QUERY = "" +
+        "WITH RECURSIVE lineage(" +
+            "id, " +
+            "parent_id, " +
+            "file_id, " +
+            "is_snapshot, " +
+            "depth" +
+        ") AS (" +
+            "SELECT id, parent_id, file_id, is_snapshot, 0 " +
+            "FROM file_diffs " +
+            "WHERE id = ? " +
+
+            "UNION ALL " +
+
+            "SELECT " +
+                "parent.id, " +
+                "parent.parent_id, " +
+                "parent.file_id, " +
+                "parent.is_snapshot, " +
+                "lineage.depth + 1 " +
+            "FROM file_diffs AS parent " +
+            "JOIN lineage " +
+            "ON parent.id = lineage.parent_id " +
+            "AND parent.file_id = lineage.file_id " +
+            "WHERE lineage.is_snapshot = 0" +
+        ") " +
+        "SELECT diff.* " +
+        "FROM lineage " +
+        "JOIN file_diffs AS diff ON diff.id = lineage.id " +
+        "ORDER BY lineage.depth DESC;"
+    ;
+
     private static readonly HashSet<string> SkipCompressionExtensions = new(
         StringComparer.OrdinalIgnoreCase
     ) {
@@ -84,7 +116,7 @@ public static class Diff {
     public static async Task Revert(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
-        if (diff.File.Archived) {
+        if (diff.File!.Archived) {
             throw new Exception(
                 $"Attempting to revert an archived file: {diff.File.Path}"
             );
@@ -175,7 +207,7 @@ public static class Diff {
     static void BuildSnapshot(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
-        File file = diff.File;
+        File file = diff.File!;
 
         if (!System.IO.File.Exists(file.Path)) {
             throw new Exception(
@@ -210,7 +242,7 @@ public static class Diff {
     static void BuildDelta(FileDiff diff, FileDiff? parentDiff = null) {
         EnsureDiffHasFile(diff);
 
-        if (!System.IO.File.Exists(diff.File.Path)) {
+        if (!System.IO.File.Exists(diff.File!.Path)) {
             throw new Exception(
                 "Attempting to create a delta using on a file that does not " +
                 $"exist: {diff.File.Path}"
@@ -258,7 +290,7 @@ public static class Diff {
     static void BuildSignature(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
-        if (!System.IO.File.Exists(diff.File.Path)) {
+        if (!System.IO.File.Exists(diff.File!.Path)) {
             throw new Exception(
                 "Attempting to create a signature using on a file that does " +
                 $"not exist: {diff.File.Path}"
@@ -312,40 +344,21 @@ public static class Diff {
     }
 
     static string Reconstruct(FileDiff diff) {
+        // Post-alpha TODO: Ensure SQL change works with new snapshots
+
         EnsureDiffHasFile(diff);
 
-        // Get diff history from last snapshot to given diff
-        List<FileDiff> pastDiffs;
-        if (diff.IsSnapshot) pastDiffs = new();
-        else {
-            pastDiffs = Database.Connection
-                .Table<FileDiff>()
-                .Where(fileDiff => fileDiff.FileId == diff.FileId)
-                .Where(fileDiff => fileDiff.CreatedAt < diff.CreatedAt)
-                .OrderByDescending(fileDiff => fileDiff.CreatedAt)
-                .ToList()
-            ;
-        }
-
-        Stack<FileDiff> lineage = new();
-        lineage.Push(diff);
-
-        foreach (FileDiff pastDiff in pastDiffs) {
-            FileDiff previous = lineage.Peek();
-
-            if (previous.IsSnapshot) break;
-
-            if (pastDiff.Id != previous.ParentId) continue;
-
-            lineage.Push(pastDiff);
-        }
+        List<FileDiff> lineage = Database.Connection.Query<FileDiff>(
+            RECONSTRUCT_QUERY,
+            diff.Id
+        );
 
         // Get temp file
-        FileDiff snapshot = lineage.Pop();
+        FileDiff snapshot = lineage[0];
         string snapshotPath = GetSnapshotPath(snapshot);
         string tempFile = Path.GetTempFileName();
 
-        if (IsCompressible(diff.File)) {
+        if (IsCompressible(diff.File!)) {
             // Decompress snapshot into temp file
             CompressionMode compressionMode = CompressionMode.Decompress;
             using FileStream fileStream = System.IO.File.OpenRead(snapshotPath);
@@ -358,8 +371,8 @@ public static class Diff {
         }
 
         // Apply diffs to temp file
-        while (lineage.Count > 0) {
-            string deltaPath = GetDeltaPath(lineage.Pop());
+        for (int i = 1; i < lineage.Count(); i++) {
+            string deltaPath = GetDeltaPath(lineage[i]);
 
             if (!System.IO.File.Exists(deltaPath)) {
                 throw new Exception(
@@ -390,7 +403,7 @@ public static class Diff {
 
         bool duplicateReversion = false;
         try {
-            if (!ActiveReversions.Add(diff.File.Id)) {
+            if (!ActiveReversions.Add(diff.File!.Id)) {
                 duplicateReversion = true;
 
                 throw new Exception(
@@ -422,7 +435,7 @@ public static class Diff {
             );
         } finally {
             if (!duplicateReversion) {
-                ActiveReversions.Remove(diff.File.Id);
+                ActiveReversions.Remove(diff.File!.Id);
                 FolderWatcherService.Unlock(diff.File);
             }
         }
@@ -431,7 +444,7 @@ public static class Diff {
     static void SetHead(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
-        diff.File.HeadDiffId = diff.Id;
+        diff.File!.HeadDiffId = diff.Id;
         Database.Connection.Update(diff.File);
     }
 
@@ -448,9 +461,9 @@ public static class Diff {
     static string GetSnapshotPath(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
-        string extension = IsCompressible(diff.File)
+        string extension = IsCompressible(diff.File!)
             ? ".br"
-            : Path.GetExtension(diff.File.Path)
+            : Path.GetExtension(diff.File!.Path)
         ;
 
         return Path.Combine(GetDirectoryPath(), $"{diff.Id}{extension}");
