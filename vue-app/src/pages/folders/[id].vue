@@ -2,10 +2,12 @@
     <layout>
         <template #header-left>
             <icon-button
-                v-if="mode == 'tracked' || folder.Archived"
+                v-if="mode == 'tracked' || folder?.Archived"
                 :to="{
                     path: '/folders',
-                    query: { mode: folder.Archived ? 'archived' : 'tracked' },
+                    query: {
+                        mode: folder?.Archived ? 'archived' : 'tracked',
+                    },
                 }"
                 :icon="faCircleLeft"
                 icon-class="text-2xl text-blue-800 shrink-0"
@@ -106,7 +108,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import _ from 'lodash'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FileLinkScroller from '@/components/file-link-scroller.vue'
 import IconButton from '@/components/icon-button.vue'
@@ -117,10 +119,12 @@ import { get, waitForDataChanges } from '@/util/helpers'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
 
 const route = useRoute()
-const folderId = route.params.id
+const folderId = computed(() => route.params.id)
 
 const cachedFolder = window.history.state?.folder
-const folder = ref(cachedFolder?.Id === Number(folderId) ? cachedFolder : null)
+const folder = ref(
+    cachedFolder?.Id === Number(folderId.value) ? cachedFolder : null,
+)
 const refreshing = ref(false)
 const longLoad = ref(false)
 const pendingFileActions = ref(new Map())
@@ -143,6 +147,21 @@ const initialMode = computed(() => {
 })
 
 const mode = ref(initialMode.value)
+
+watch(
+    () => folderId.value,
+    (id) => {
+        const cachedFolder = window.history.state?.folder
+        folder.value = cachedFolder?.Id === Number(id) ? cachedFolder : null
+        pendingFileActions.value.clear()
+
+        mode.value =
+            route.query.mode ??
+            (folder.value?.Archived ? 'archived' : 'tracked')
+
+        void refresh()
+    },
+)
 
 onMounted(async () => {
     let loadIndicatorTimer
@@ -182,7 +201,13 @@ async function refresh() {
         do {
             refreshPending = false
 
-            const response = await get(`folders/${folderId}`)
+            const requestedFolderId = folderId.value
+            const response = await get(`folders/${requestedFolderId}`)
+
+            if (requestedFolderId !== folderId.value) {
+                refreshPending = true
+                continue
+            }
 
             pendingFileActions.value.forEach(({ action, item }, id) => {
                 let file = _.find(response.folder.Files, { Id: id })
