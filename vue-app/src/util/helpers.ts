@@ -1,5 +1,47 @@
+let apiKeyPromise: Promise<string> | null = null
+
+function getApiKey() {
+    if (apiKeyPromise) return apiKeyPromise
+
+    const debugApiKey = new URLSearchParams(window.location.search).get(
+        'urdApiKey',
+    )
+
+    if (debugApiKey) apiKeyPromise = Promise.resolve(debugApiKey)
+    else if (window.HybridWebView) {
+        apiKeyPromise = window.HybridWebView.InvokeDotNet('GetApiKey').then(
+            (apiKey) => {
+                if (typeof apiKey !== 'string' || apiKey.length === 0) {
+                    throw new Error(
+                        'The native app returned an invalid API key.',
+                    )
+                }
+
+                return apiKey
+            },
+        )
+    } else {
+        apiKeyPromise = Promise.reject(
+            new Error('Could not obtain an API key from the native app.'),
+        )
+    }
+
+    return apiKeyPromise
+}
+
+async function apiFetch(path: string, init: RequestInit = {}) {
+    const apiKey = await getApiKey()
+    const headers = new Headers(init.headers)
+    headers.set('X-Urd-Api-Key', apiKey)
+
+    return fetch(`http://localhost:5001/api/${path}`, {
+        ...init,
+        headers,
+    })
+}
+
 export async function get(path: string, signal?: AbortSignal) {
-    const response = await fetch(`http://localhost:5001/api/${path}`, {
+    const response = await apiFetch(path, {
         headers: { Accept: 'application/json' },
         signal,
         cache: 'no-store',
@@ -41,7 +83,7 @@ export async function waitForDataChanges(
 }
 
 export async function patch(path: string, body: object) {
-    const response = await fetch(`http://localhost:5001/api/${path}`, {
+    const response = await apiFetch(path, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -52,7 +94,9 @@ export async function patch(path: string, body: object) {
     }
 
     // No content to parse
-    if (response.status === 204) return null
+    if (response.status === 204) {
+        return null
+    }
 
     const text = await response.text()
 
@@ -60,7 +104,7 @@ export async function patch(path: string, body: object) {
 }
 
 export async function post(path: string, body: object) {
-    const response = await fetch(`http://localhost:5001/api/${path}`, {
+    const response = await apiFetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -74,7 +118,7 @@ export async function post(path: string, body: object) {
 }
 
 export async function del(path: string) {
-    const response = await fetch(`http://localhost:5001/api/${path}`, {
+    const response = await apiFetch(path, {
         method: 'DELETE',
         headers: { Accept: 'application/json' },
     })

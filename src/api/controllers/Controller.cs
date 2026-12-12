@@ -9,6 +9,14 @@ public abstract class Controller : WebApiController {
         ,
     };
 
+    protected override void OnBeforeHandler() {
+        base.OnBeforeHandler();
+
+        if (!ApiServer.IsAuthorized(Request.Headers["X-Urd-Api-Key"])) {
+            throw HttpException.Unauthorized("A valid API key is required.");
+        }
+    }
+
     protected async Task SendJson(object data) {
         Response.ContentType = "application/json";
 
