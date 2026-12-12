@@ -1,4 +1,3 @@
-<!-- TODO: Indicate when a folder is in the process of being added -->
 <template>
     <layout>
         <template #header-left>
@@ -37,8 +36,13 @@
                 </icon-button>
 
                 <icon-button
-                    :icon="faFolderPlus"
-                    icon-class="text-2xl text-blue-800"
+                    :icon="addingFolder ? faSpinner : faFolderPlus"
+                    :disabled="addingFolder"
+                    :spin="addingFolder"
+                    :icon-class="[
+                        'text-2xl',
+                        addingFolder ? 'text-gray-500' : 'text-blue-800',
+                    ]"
                     @click="newFolder"
                 >
                     Track folder
@@ -97,6 +101,7 @@ import {
     faCircleInfo,
     faCircleLeft,
     faFolderPlus,
+    faSpinner,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import _ from 'lodash'
@@ -115,6 +120,7 @@ const refreshing = ref(false)
 const mode = ref(route.query.mode ?? 'tracked')
 const longLoad = ref(false)
 const pendingFolderActions = ref(new Map())
+const addingFolder = ref(false)
 
 const trackedFolders = computed(() => {
     return _.filter(folders.value, { Archived: false })
@@ -133,7 +139,9 @@ onMounted(async () => {
         loadIndicatorTimer = setTimeout(() => (longLoad.value = true), 300)
 
         const change = await get('changes?since=-1', changeController.signal)
+
         await refresh()
+
         void waitForDataChanges(
             refresh,
             changeController.signal,
@@ -154,13 +162,19 @@ const headerText = computed(() => {
 })
 
 async function newFolder() {
+    if (addingFolder.value) return
+
     const picked = await get('folders/pick')
 
     if (picked.cancelled) return
 
-    await post('folders', { name: picked, path: picked })
+    addingFolder.value = true
 
-    refresh()
+    try {
+        await post('folders', { name: picked, path: picked })
+    } finally {
+        addingFolder.value = false
+    }
 }
 
 async function refresh() {

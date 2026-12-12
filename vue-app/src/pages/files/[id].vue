@@ -86,7 +86,9 @@ onMounted(async () => {
         loadIndicatorTimer = setTimeout(() => (longLoad.value = true), 300)
 
         const change = await get('changes?since=-1', changeController.signal)
+
         await refresh()
+
         void waitForDataChanges(
             refresh,
             changeController.signal,
