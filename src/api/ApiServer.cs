@@ -1,9 +1,26 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using EmbedIO;
 using EmbedIO.WebApi;
 
 public static class ApiServer {
+    static readonly byte[] ApiKeyBytes = RandomNumberGenerator.GetBytes(32);
+    static readonly string ApiKey = Convert.ToHexString(ApiKeyBytes);
     static WebServer? Server;
+
+    public static string GetApiKey() => ApiKey;
+
+    public static bool IsAuthorized(string? candidate) {
+        if (candidate == null || candidate.Length != ApiKey.Length) {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(candidate),
+            Encoding.ASCII.GetBytes(ApiKey)
+        );
+    }
 
     public static void Start() => Task.Run(async () => StartAsync());
 
