@@ -94,7 +94,35 @@ public static class Backup {
             }
 
             // Initialize diff tracking
-            foreach (File file in files) Diff.Init(file);
+            try {
+                foreach (File file in files) Diff.Init(file);
+            } catch (Exception e) {
+                List<string> diffFiles;
+
+                try {
+                    diffFiles = files
+                        .SelectMany(Diff.GetDiffFiles)
+                        .Distinct()
+                        .ToList()
+                    ;
+                    Database.Connection.GetChildren(folder, recursive: true);
+                    Database.Connection.Delete(folder, recursive: true);
+                } catch (Exception cleanupException) {
+                    throw new AggregateException(
+                        "There was an issue initializing backup tracking for " +
+                        "the folder, and cleanup also failed.",
+                        e,
+                        cleanupException
+                    );
+                }
+
+                DeleteDiffFiles(diffFiles);
+                throw new Exception(
+                    "There was an issue initializing backup tracking for " +
+                    "the folder.",
+                    e
+                );
+            }
 
             // Start watcher
             FolderWatcherService.Watch(folder);
@@ -327,23 +355,10 @@ public static class Backup {
                 diffFiles.AddRange(Diff.GetDiffFiles(file));
             }
 
-
             Database.Connection.Delete(folder, recursive: true);
             DataChangeSignal.Notify();
 
-            foreach (string path in diffFiles) {
-                try {
-                    if (System.IO.File.Exists(path)) {
-                        System.IO.File.Delete(path);
-                    }
-                } catch (Exception e) {
-                    Console.WriteLine(
-                        "An error occurred while deleting a diff file. \n" +
-                        $"Error: {e}\n" +
-                        $"File: {path}"
-                    );
-                }
-            }
+            DeleteDiffFiles(diffFiles);
         }
     }
 
@@ -376,18 +391,20 @@ public static class Backup {
             Database.Connection.Delete(file, recursive: true);
             DataChangeSignal.Notify();
 
-            foreach (string path in diffFiles) {
-                try {
-                    if (System.IO.File.Exists(path)) {
-                        System.IO.File.Delete(path);
-                    }
-                } catch (Exception e) {
-                    Console.WriteLine(
-                        "An error occurred while deleting a diff file. \n" +
-                        $"Error: {e}\n" +
-                        $"File: {path}"
-                    );
-                }
+            DeleteDiffFiles(diffFiles);
+        }
+    }
+
+    static void DeleteDiffFiles(IEnumerable<string> diffFiles) {
+        foreach (string path in diffFiles) {
+            try {
+                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+            } catch (Exception e) {
+                Console.WriteLine(
+                    "An error occurred while deleting a diff file. \n" +
+                    $"Error: {e}\n" +
+                    $"File: {path}"
+                );
             }
         }
     }

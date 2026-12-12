@@ -53,19 +53,32 @@ public static class Diff {
             Directory.CreateDirectory(GetDirectoryPath());
         }
 
+        int? previousHead = file.HeadDiffId;
         FileDiff diff = new() {
             FileId = file.Id,
             ParentId = null,
             IsSnapshot = true,
             CreatedAt = DateTimeOffset.Now,
+            File = file,
         };
 
-        Database.Connection.Insert(diff);
+        try {
+            Database.Connection.RunInTransaction(() => {
+                Database.Connection.Insert(diff);
 
-        BuildSnapshot(diff);
-        BuildSignature(diff);
-        CreateBranch(diff, "Initial Branch");
-        SetHead(diff);
+                BuildSnapshot(diff);
+                BuildSignature(diff);
+                CreateBranch(diff, "Initial Branch");
+                SetHead(diff);
+            });
+        } catch {
+            file.HeadDiffId = previousHead;
+            if (diff.Id != 0) {
+                DeleteArtifact(GetSnapshotPath(diff));
+                DeleteArtifact(GetSignaturePath(diff));
+            }
+            throw;
+        }
     }
 
     public static void CreateDiff(File file) {
@@ -93,21 +106,33 @@ public static class Diff {
             CreatedAt = DateTimeOffset.Now
         };
 
-        Database.Connection.Insert(diff);
+        try {
+            Database.Connection.RunInTransaction(() => {
+                Database.Connection.Insert(diff);
 
-        // Update branch
-        Branch? branch = Database.Connection
-            .Table<Branch>()
-            .FirstOrDefault(branch => branch.TipDiffId == parent.Id)
-        ;
-        if (branch != null) {
-            branch.TipDiffId = diff.Id;
-            Database.Connection.Update(branch);
-        } else CreateBranch(diff);
+                BuildDelta(diff, parent);
+                WriteSignature(diff, signatureBytes);
 
-        BuildDelta(diff, parent);
-        WriteSignature(diff, signatureBytes);
-        SetHead(diff);
+                // Update branch
+                Branch? branch = Database.Connection
+                    .Table<Branch>()
+                    .FirstOrDefault(branch => branch.TipDiffId == parent.Id)
+                ;
+                if (branch != null) {
+                    branch.TipDiffId = diff.Id;
+                    Database.Connection.Update(branch);
+                } else CreateBranch(diff);
+
+                SetHead(diff);
+            });
+        } catch {
+            file.HeadDiffId = parent.Id;
+            if (diff.Id != 0) {
+                DeleteArtifact(GetDeltaPath(diff));
+                DeleteArtifact(GetSignaturePath(diff));
+            }
+            throw;
+        }
     }
 
     public static async Task Revert(FileDiff diff) {
@@ -494,6 +519,16 @@ public static class Diff {
 
     static string GetSignaturePath(FileDiff diff) {
         return Path.Combine(GetDirectoryPath(), $"{diff.Id}.octosig");
+    }
+
+    static void DeleteArtifact(string path) {
+        try {
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+        } catch (Exception e) {
+            System.Diagnostics.Debug.WriteLine(
+                $"Could not remove incomplete backup artifact {path}: {e}"
+            );
+        }
     }
 
     static string GetDirectoryPath() {
