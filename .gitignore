@@ -473,8 +473,6 @@ vue-app/coverage
 vue-app/*.local
 
 # Editor directories and files
-vue-app/.vscode/*
-vue-app/!.vscode/extensions.json
 vue-app/.idea
 vue-app/*.suo
 vue-app/*.ntvs*
@@ -487,8 +485,8 @@ vue-app/*.tsbuildinfo
 vue-app/.eslintcache
 
 # Cypress
-vue-app//cypress/videos/
-vue-app//cypress/screenshots/
+vue-app/cypress/videos/
+vue-app/cypress/screenshots/
 
 # Vitest
 vue-app/__screenshots__/
