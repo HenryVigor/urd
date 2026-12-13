@@ -1,0 +1,11 @@
+{
+  "java.server.launchMode": "Standard",
+  "java.project.sourcePaths": [
+    "Platforms/Android/java"
+  ],
+  "java.project.referencedLibraries": [
+    "obj/java-language-server/android.jar",
+    "bindings/ShizukuBinding/obj/**/library_project_jars/**/*.jar"
+  ],
+  "java.format.settings.url": ".vscode/java-formatter.xml"
+}

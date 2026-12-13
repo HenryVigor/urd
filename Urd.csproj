@@ -74,12 +74,59 @@
         <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
 	</ItemGroup>
 
+	<ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
+		<ProjectReference
+			Include="bindings\ShizukuBinding\ShizukuBinding.csproj"
+			ReferenceOutputAssembly="false"
+		/>
+		<AndroidAarLibrary Include="bindings\ShizukuBinding\bin\$(Configuration)\net10.0-android\api-13.1.5.aar" />
+		<AndroidAarLibrary Include="bindings\ShizukuBinding\bin\$(Configuration)\net10.0-android\provider-13.1.5.aar" />
+		<AndroidAarLibrary Include="bindings\ShizukuBinding\bin\$(Configuration)\net10.0-android\aidl-13.1.5.aar" />
+		<AndroidAarLibrary Include="bindings\ShizukuBinding\bin\$(Configuration)\net10.0-android\shared-13.1.5.aar" />
+		<AndroidJavaSource Include="Platforms\Android\java\**\*.java" />
+	</ItemGroup>
+
 	<!-- Prevent .NET from scanning or locking npm files during build -->
 	<PropertyGroup>
-		<DefaultItemExcludes>$(DefaultItemExcludes);**\node_modules\**</DefaultItemExcludes>
+		<DefaultItemExcludes>$(DefaultItemExcludes);**\node_modules\**;bindings\**\**</DefaultItemExcludes>
 	</PropertyGroup>
 
-    <Target Name="AdbReverseForVite" BeforeTargets="BeforeBuild" Condition="'$(Configuration)'=='Debug' And $(TargetFramework.Contains('android'))">
-        <Exec Command="&quot;$(AndroidSdkDirectory)\platform-tools\adb.exe&quot; $(AdbTarget) reverse tcp:5173 tcp:5173" />
+	<Target
+		Name="PrepareJavaLanguageServerReferences"
+	    BeforeTargets="BeforeBuild"
+	    DependsOnTargets="_SetLatestTargetFrameworkVersion;_GetJavaPlatformJar"
+	    Condition="'$(TargetFramework)' == 'net10.0-android'"
+	>
+		<PropertyGroup>
+			<_JavaLanguageServerReferencesDirectory>$(MSBuildProjectDirectory)\obj\java-language-server</_JavaLanguageServerReferencesDirectory>
+		</PropertyGroup>
+
+		<Warning
+			Condition="'$(JavaPlatformJarPath)' == '' Or !Exists('$(JavaPlatformJarPath)')"
+			Text="Android platform jar not found; Java IntelliSense in VS Code may show errors."
+		/>
+
+		<MakeDir
+			Condition="Exists('$(JavaPlatformJarPath)')"
+			Directories="$(_JavaLanguageServerReferencesDirectory)"
+		/>
+
+		<Copy
+			Condition="Exists('$(JavaPlatformJarPath)')"
+			SourceFiles="$(JavaPlatformJarPath)"
+			DestinationFiles="$(_JavaLanguageServerReferencesDirectory)\android.jar"
+			SkipUnchangedFiles="true" ContinueOnError="true"
+		/>
+	</Target>
+
+    <Target
+		Name="AdbReverseForVite"
+		BeforeTargets="BeforeBuild"
+		Condition="'$(Configuration)'=='Debug' And $(TargetFramework.Contains('android'))"
+	>
+        <Exec
+			Command="&quot;$(AndroidSdkDirectory)\platform-tools\adb.exe&quot; $(AdbTarget) reverse tcp:5173 tcp:5173"
+			ContinueOnError="true"
+		/>
     </Target>
 </Project>

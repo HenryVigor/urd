@@ -1,6 +1,7 @@
 <template>
     <component
-        :is="disabled ? 'button' : 'router-link'"
+        :is="is"
+        :href="href"
         :to="to"
         :disabled="disabled"
         class="flex h-10 shrink-0 items-center justify-center gap-1 rounded
@@ -18,8 +19,13 @@
 
 <script setup>
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { computed } from 'vue'
 
 const props = defineProps({
+    href: {
+        type: String,
+        default: null,
+    },
     to: {
         type: [String, Object],
         default: '',
@@ -38,7 +44,33 @@ const props = defineProps({
 
 const emit = defineEmits(['click'])
 
-function _click() {
-    if (!props.disabled) emit('click')
+const is = computed(() => {
+    if (props.disabled) return 'button'
+
+    if (props.href) return 'a'
+
+    return 'router-link'
+})
+
+async function _click(event) {
+    if (props.disabled) return
+
+    emit('click')
+
+    if (!props.href || !window.HybridWebView) return
+
+    event.preventDefault()
+
+    try {
+        const url = new URL(props.href, window.location.href)
+
+        if (url.protocol != 'http:' && url.protocol != 'https:') {
+            throw new Error('Only HTTP and HTTPS links can be opened.')
+        }
+
+        await window.HybridWebView.InvokeDotNet('OpenExternalUrl', [url.href])
+    } catch (error) {
+        console.error('Could not open external link:', error)
+    }
 }
 </script>

@@ -20,6 +20,8 @@
                     Archived: folder.Archived,
                 },
             }"
+            :needs-shizuku="folder.NeedsShizuku"
+            :shizuku-status="shizukuStatus"
             @destroy="$emit('destroy', folder)"
             @archive="$emit('archive', folder)"
             @restore="$emit('restore', folder)"
@@ -46,6 +48,10 @@ const props = defineProps({
     completeUpdate: {
         type: Function,
         required: true,
+    },
+    shizukuStatus: {
+        type: Object,
+        default: null,
     },
 })
 

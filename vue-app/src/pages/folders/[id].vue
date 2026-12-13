@@ -27,6 +27,13 @@
                     {{ folder?.Path }}
                 </marquee>
             </div>
+
+            <shizuku-status-indicator
+                v-if="shizukuStatus"
+                :status="shizukuStatus"
+                :tracked-needs-shizuku="trackedNeedsShizuku"
+                :always-show="alwaysShowShizukuIndicator"
+            />
         </template>
 
         <template #header-right>
@@ -63,11 +70,12 @@
                 :files="archivedFiles"
                 :folder="folder"
                 :pending-actions="pendingFileActions"
+                :complete-update="_updateEnd"
+                :shizuku-status="shizukuStatus"
                 @destroy="_destroy"
                 @restore="_restore"
                 @rename="_rename"
                 @update-start="_updateStart"
-                :complete-update="_updateEnd"
             />
 
             <load-indicator
@@ -84,9 +92,10 @@
                 :files="trackedFiles"
                 :folder="folder"
                 :pending-actions="pendingFileActions"
+                :complete-update="_updateEnd"
+                :shizuku-status="shizukuStatus"
                 @rename="_rename"
                 @update-start="_updateStart"
-                :complete-update="_updateEnd"
             />
 
             <load-indicator
@@ -109,16 +118,19 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import _ from 'lodash'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import FileLinkScroller from '@/components/file-link-scroller.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
 import Marquee from '@/components/marquee.vue'
+import ShizukuStatusIndicator from '@/components/shizuku/shizuku-status-indicator.vue'
 import Layout from '@/layouts/layout.vue'
 import { get, waitForDataChanges } from '@/util/helpers'
+import { useShizukuOverview } from '@/util/use-shizuku-overview'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
 
 const route = useRoute()
+const router = useRouter()
 const folderId = computed(() => route.params.id)
 
 const cachedFolder = window.history.state?.folder
@@ -128,6 +140,11 @@ const folder = ref(
 const refreshing = ref(false)
 const longLoad = ref(false)
 const pendingFileActions = ref(new Map())
+const {
+    status: shizukuStatus,
+    trackedNeedsShizuku,
+    refresh: refreshShizukuOverview,
+} = useShizukuOverview()
 
 let refreshPending = false
 const changeController = new AbortController()
@@ -146,6 +163,14 @@ const initialMode = computed(() => {
     return folder.value?.Archived ? 'archived' : 'tracked'
 })
 
+const alwaysShowShizukuIndicator = computed(() => {
+    return (
+        mode.value == 'archived' &&
+        !folder.value.Archived &&
+        folder.value.NeedsShizuku
+    )
+})
+
 const mode = ref(initialMode.value)
 
 watch(
@@ -159,7 +184,7 @@ watch(
             route.query.mode ??
             (folder.value?.Archived ? 'archived' : 'tracked')
 
-        void refresh()
+        void Promise.all([refresh(), refreshShizukuOverview()])
     },
 )
 
@@ -171,10 +196,12 @@ onMounted(async () => {
 
         const change = await get('changes?since=-1', changeController.signal)
 
-        await refresh()
+        await Promise.all([refresh(), refreshShizukuOverview()])
 
         void waitForDataChanges(
-            refresh,
+            async () => {
+                await Promise.all([refresh(), refreshShizukuOverview()])
+            },
             changeController.signal,
             change.version,
         )
@@ -202,6 +229,22 @@ async function refresh() {
             refreshPending = false
 
             const requestedFolderId = folderId.value
+
+            if (
+                typeof requestedFolderId != 'string' ||
+                !/^\d+$/.test(requestedFolderId) ||
+                !Number.isSafeInteger(Number(requestedFolderId)) ||
+                Number(requestedFolderId) <= 0
+            ) {
+                console.error(
+                    `Invalid folder ID in route: ${String(requestedFolderId)}`,
+                )
+
+                await router.replace('/folders')
+
+                return
+            }
+
             const response = await get(`folders/${requestedFolderId}`)
 
             if (requestedFolderId !== folderId.value) {

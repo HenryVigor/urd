@@ -21,4 +21,7 @@ public class Folder {
 
     [Ignore]
     public bool? IsRestorable { get; set; } = null;
+
+    [Ignore]
+    public bool? NeedsShizuku { get; set; } = false;
 }

@@ -164,7 +164,7 @@ public static class Diff {
             );
         }
 
-        if (System.IO.File.Exists(file.Path)) {
+        if (StorageAccess.FileExists(file.Path)) {
             throw new Exception(
                 "Attempting to restore a file at a path where a file already " +
                 $"exists: {file.Path}"
@@ -248,7 +248,7 @@ public static class Diff {
 
         File file = diff.File!;
 
-        if (!System.IO.File.Exists(file.Path)) {
+        if (!StorageAccess.FileExists(file.Path)) {
             throw new Exception(
                 "Attempting to create a snapshot of a file that does not " +
                 $"exist: {file.Path}"
@@ -264,16 +264,14 @@ public static class Diff {
             );
         }
 
+        using Stream originalStream = StorageAccess.OpenRead(file.Path);
+        using FileStream snapshotStream = System.IO.File.Create(path);
         if (!IsCompressible(file)) {
-            // Skip compression and save a raw copy
-            System.IO.File.Copy(file.Path, GetSnapshotPath(diff));
+            originalStream.CopyTo(snapshotStream);
             return;
         }
 
-        // Save a compressed copy
         CompressionLevel compressionLevel = GetCompressionLevel(file.Path);
-        using FileStream originalStream = System.IO.File.OpenRead(file.Path);
-        using FileStream snapshotStream = System.IO.File.Create(path);
         using BrotliStream brotliStream = new(snapshotStream, compressionLevel);
         originalStream.CopyTo(brotliStream);
     }
@@ -281,7 +279,7 @@ public static class Diff {
     static void BuildDelta(FileDiff diff, FileDiff? parentDiff = null) {
         EnsureDiffHasFile(diff);
 
-        if (!System.IO.File.Exists(diff.File!.Path)) {
+        if (!StorageAccess.FileExists(diff.File!.Path)) {
             throw new Exception(
                 "Attempting to create a delta using on a file that does not " +
                 $"exist: {diff.File.Path}"
@@ -315,7 +313,7 @@ public static class Diff {
             );
         }
 
-        using FileStream fileStream = System.IO.File.OpenRead(diff.File.Path);
+        using Stream fileStream = StorageAccess.OpenRead(diff.File.Path);
         using FileStream sigStream = System.IO.File.OpenRead(signaturePath);
         using FileStream deltaStream = System.IO.File.Create(deltaPath);
 
@@ -329,7 +327,7 @@ public static class Diff {
     static void BuildSignature(FileDiff diff) {
         EnsureDiffHasFile(diff);
 
-        if (!System.IO.File.Exists(diff.File!.Path)) {
+        if (!StorageAccess.FileExists(diff.File!.Path)) {
             throw new Exception(
                 "Attempting to create a signature using on a file that does " +
                 $"not exist: {diff.File.Path}"
@@ -345,7 +343,7 @@ public static class Diff {
             );
         }
 
-        using FileStream fileStream = System.IO.File.OpenRead(diff.File.Path);
+        using Stream fileStream = StorageAccess.OpenRead(diff.File.Path);
         using FileStream signatureStream = System.IO.File.Create(path);
 
         SignatureWriter writer = new(signatureStream);
@@ -353,14 +351,14 @@ public static class Diff {
     }
 
     static byte[] BuildSignatureBytes(string path) {
-        if (!System.IO.File.Exists(path)) {
+        if (!StorageAccess.FileExists(path)) {
             throw new Exception(
                 "Attempting to create a signature using on a file that does " +
                 $"not exist: {path}"
             );
         }
 
-        using FileStream fileStream = System.IO.File.OpenRead(path);
+        using Stream fileStream = StorageAccess.OpenRead(path);
         using MemoryStream signatureStream = new();
 
         SignatureWriter writer = new(signatureStream);
@@ -455,16 +453,12 @@ public static class Diff {
                 )
             ;
 
-            if (System.IO.File.Exists(file.Path)) {
+            if (StorageAccess.FileExists(file.Path)) {
                 Backup.Update(file);
             }
 
             try {
-                System.IO.File.Move(
-                    tempFile,
-                    file.Path,
-                    overwrite: overwrite
-                );
+                StorageAccess.MoveFromLocal(tempFile, file.Path, overwrite);
             } catch (IOException e) {
                 throw new Exception(
                     "An I/O Exception occurred while attempting a reversion.",
@@ -541,7 +535,7 @@ public static class Diff {
     }
 
     static CompressionLevel GetCompressionLevel(string path) {
-        long length = new FileInfo(path).Length;
+        long length = StorageAccess.GetLength(path);
 
         if (length < 2_000_000) return CompressionLevel.SmallestSize;
 

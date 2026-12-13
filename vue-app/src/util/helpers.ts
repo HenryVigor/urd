@@ -110,11 +110,25 @@ export async function post(path: string, body: object) {
         body: JSON.stringify(body),
     })
 
-    if (!response.ok) {
-        throw new Error(`Request failed: ${response.status}`)
+    const responseText = await response.text()
+    let result
+
+    try {
+        result = responseText ? JSON.parse(responseText) : null
+    } catch {
+        throw new Error(
+            `The server returned a non-JSON response (${response.status} ${response.statusText}).`,
+        )
     }
 
-    return response.json()
+    if (!response.ok) {
+        throw new Error(
+            result?.error ??
+                `Request failed: ${response.status} ${response.statusText}`,
+        )
+    }
+
+    return result
 }
 
 export async function del(path: string) {
