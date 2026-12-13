@@ -1,15 +1,21 @@
 {
     "words": [
         "accessibilities",
+        "aidl",
+        "androidx",
         "appicon",
         "appiconfg",
         "appiconset",
         "clsx",
         "DEVFLOW",
+        "dimen",
+        "fileaccess",
         "fontawesome",
         "fortawesome",
+        "inotify",
         "knip",
         "maccatalyst",
+        "multiprocess",
         "Newtonsoft",
         "notsupported",
         "octodelta",
@@ -20,11 +26,15 @@
         "releasetest",
         "Rescan",
         "rescap",
+        "rikka",
         "scroller",
+        "sdcard",
+        "SHIZUKU",
         "Stylesheet",
         "tanstack",
         "targetentrypoint",
         "targetnametoken",
+        "Trimmable",
         "unarchived",
         "untrackable",
         "Vetur",
@@ -38,6 +48,7 @@
     "ignorePaths": [
         "**/*.svg",
         ".gitignore",
-        ".git/**"
+        ".git/**",
+        ".vscode/java-formatter.xml"
     ]
 }

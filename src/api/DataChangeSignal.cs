@@ -16,7 +16,12 @@ public static class DataChangeSignal {
         previous.TrySetResult(version);
     }
 
-    public static async Task<long> WaitForChange(long since) {
+    public static async Task<long?> WaitForChange(
+        long since,
+        CancellationToken cancellationToken
+    ) {
+        if (cancellationToken.IsCancellationRequested) return null;
+
         Task<long> waitTask;
 
         lock (Sync) {
@@ -25,13 +30,35 @@ public static class DataChangeSignal {
             waitTask = Changed.Task;
         }
 
-        Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(25));
-        if (await Task.WhenAny(waitTask, timeoutTask) == waitTask) {
-            return await waitTask;
-        }
+        TaskCompletionSource cancellationSignal = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        using CancellationTokenRegistration cancellationRegistration =
+            cancellationToken.Register(
+                () => cancellationSignal.TrySetResult()
+            )
+        ;
+        using CancellationTokenSource timeoutCancellation = new();
 
-        lock (Sync) {
-            return Version;
+        try {
+            Task timeoutTask = Task.Delay(
+                TimeSpan.FromSeconds(25),
+                timeoutCancellation.Token
+            );
+            Task completed = await Task.WhenAny(
+                waitTask,
+                timeoutTask,
+                cancellationSignal.Task
+            );
+
+            if (completed == cancellationSignal.Task) return null;
+            if (completed == waitTask) return await waitTask;
+
+            lock (Sync) {
+                return Version;
+            }
+        } finally {
+            timeoutCancellation.Cancel();
         }
     }
 

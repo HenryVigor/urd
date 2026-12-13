@@ -9,7 +9,12 @@ public class ChangesController : Controller {
             return;
         }
 
-        long version = await DataChangeSignal.WaitForChange(since);
-        await SendJson(new { version });
+        long? version = await DataChangeSignal.WaitForChange(
+            since,
+            CancellationToken
+        );
+        if (version is not long changedVersion) return;
+
+        await SendJson(new { version = changedVersion });
     }
 }

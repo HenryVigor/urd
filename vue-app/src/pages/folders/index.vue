@@ -16,6 +16,13 @@
             />
 
             <div class="px-1 text-2xl">{{ headerText }}</div>
+
+            <shizuku-status-indicator
+                v-if="shizukuStatus"
+                :status="shizukuStatus"
+                :tracked-needs-shizuku="trackedNeedsShizuku"
+                :always-show="alwaysShowShizukuIndicator"
+            />
         </template>
 
         <template #header-right>
@@ -43,7 +50,8 @@
                         'text-2xl',
                         addingFolder ? 'text-gray-500' : 'text-blue-800',
                     ]"
-                    @click="newFolder"
+                    @pointerdown="addFolderPointerDown"
+                    @pointerup="addFolderPointerUp"
                 >
                     Track folder
                 </icon-button>
@@ -65,11 +73,12 @@
                 v-if="archivedFolders.length"
                 :folders="archivedFolders"
                 :pending-actions="pendingFolderActions"
+                :complete-update="_updateEnd"
+                :shizuku-status="shizukuStatus"
                 @destroy="_destroy"
                 @restore="_restore"
                 @rename="_rename"
                 @update-start="_updateStart"
-                :complete-update="_updateEnd"
             />
         </template>
 
@@ -78,19 +87,31 @@
                 v-if="trackedFolders.length"
                 :folders="trackedFolders"
                 :pending-actions="pendingFolderActions"
+                :complete-update="_updateEnd"
+                :shizuku-status="shizukuStatus"
                 @archive="_archive"
                 @rename="_rename"
                 @update-start="_updateStart"
-                :complete-update="_updateEnd"
             />
 
-            <button v-else @click="newFolder" class="h-full w-full">
+            <button
+                v-else
+                class="h-full w-full"
+                @pointerdown="addFolderPointerDown"
+                @pointerup="addFolderPointerUp"
+            >
                 <load-indicator
                     :icon="faFolderPlus"
                     message="Tap to track a folder"
                 />
             </button>
         </template>
+
+        <add-shizuku-folder-modal
+            v-if="shizukuStatus"
+            v-model="showAddShizukuFolderModal"
+            :shizuku-status="shizukuStatus"
+        />
     </layout>
 </template>
 
@@ -110,9 +131,12 @@ import { useRoute } from 'vue-router'
 import FolderLinkScroller from '@/components/folder-link-scroller.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
+import AddShizukuFolderModal from '@/components/shizuku/add-shizuku-folder-modal.vue'
+import ShizukuStatusIndicator from '@/components/shizuku/shizuku-status-indicator.vue'
 import Layout from '@/layouts/layout.vue'
 import { get, post, waitForDataChanges } from '@/util/helpers'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
+import { useShizukuOverview } from '@/util/use-shizuku-overview'
 
 const route = useRoute()
 const folders = ref(null)
@@ -121,12 +145,29 @@ const mode = ref(route.query.mode ?? 'tracked')
 const longLoad = ref(false)
 const pendingFolderActions = ref(new Map())
 const addingFolder = ref(false)
+const showAddShizukuFolderModal = ref(false)
+const {
+    status: shizukuStatus,
+    trackedNeedsShizuku,
+    setFolders: setShizukuFolders,
+    refreshStatus: refreshShizukuStatus,
+} = useShizukuOverview()
 
 const trackedFolders = computed(() => {
     return _.filter(folders.value, { Archived: false })
 })
 const archivedFolders = computed(() => {
     return _.filter(folders.value, { Archived: true })
+})
+
+const archivedNeedsShizuku = computed(() => {
+    return _.some(archivedFolders.value, { NeedsShizuku: true })
+})
+const alwaysShowShizukuIndicator = computed(() => {
+    return (
+        (mode.value == 'tracked' && trackedNeedsShizuku.value) ||
+        (mode.value == 'archived' && archivedNeedsShizuku.value)
+    )
 })
 
 let refreshPending = false
@@ -136,6 +177,7 @@ onMounted(async () => {
     let loadIndicatorTimer
 
     try {
+        void refreshShizukuStatus()
         loadIndicatorTimer = setTimeout(() => (longLoad.value = true), 300)
 
         const change = await get('changes?since=-1', changeController.signal)
@@ -143,7 +185,10 @@ onMounted(async () => {
         await refresh()
 
         void waitForDataChanges(
-            refresh,
+            async () => {
+                await refresh()
+                await refreshShizukuStatus()
+            },
             changeController.signal,
             change.version,
         )
@@ -204,6 +249,7 @@ async function refresh() {
             })
 
             folders.value = refreshedFolders
+            setShizukuFolders(refreshedFolders)
         } while (refreshPending)
 
         if (mode.value == 'archived' && archivedFolders.value.length == 0) {
@@ -211,6 +257,28 @@ async function refresh() {
         }
     } finally {
         refreshing.value = false
+    }
+}
+
+let addFolderButtonTimer = null
+let addFolderButtonLongPress = false
+
+function addFolderPointerDown() {
+    if (shizukuStatus.value?.supported) {
+        addFolderButtonTimer = setTimeout(() => {
+            addFolderButtonLongPress = true
+            showAddShizukuFolderModal.value = true
+        }, 500)
+    }
+}
+
+async function addFolderPointerUp() {
+    clearTimeout(addFolderButtonTimer)
+
+    try {
+        if (!addFolderButtonLongPress) await newFolder()
+    } finally {
+        addFolderButtonLongPress = false
     }
 }
 

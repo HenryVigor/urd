@@ -8,10 +8,15 @@ public class FoldersController : Controller {
     [Route(HttpVerbs.Get, "/folders")]
     public async Task Index() {
         List<Folder> folders = Database.Connection.Table<Folder>().ToList();
+        bool shizukuIsReady = StorageAccess.IsShizukuReady();
 
         foreach (Folder folder in folders) {
-            folder.IsRestorable = folder.Archived &&
-                !Directory.Exists(folder.Path)
+            folder.NeedsShizuku = StorageAccess.IsShizukuPath(folder.Path);
+
+            folder.IsRestorable =
+                folder.Archived &&
+                (shizukuIsReady || !(bool)folder.NeedsShizuku) &&
+                !StorageAccess.DirectoryExists(folder.Path)
             ;
         }
 
@@ -34,8 +39,8 @@ public class FoldersController : Controller {
         } catch (ArgumentException e) {
             await SendBadRequest(e.Message);
             return;
-        } catch {
-            await SendInternalServerError();
+        } catch (Exception e) {
+            await SendInternalServerError(e);
             return;
         }
 
@@ -77,10 +82,15 @@ public class FoldersController : Controller {
             return;
         }
 
+        folder.NeedsShizuku = StorageAccess.IsShizukuPath(folder.Path);
+        bool shizukuIsReady = StorageAccess.IsShizukuReady();
+
         foreach (File file in folder.Files) {
-            file.IsRestorable = !folder.Archived &&
+            file.IsRestorable =
+                !folder.Archived &&
                 file.Archived &&
-                !System.IO.File.Exists(file.Path)
+                (shizukuIsReady || !(bool)folder.NeedsShizuku) &&
+                !StorageAccess.FileExists(file.Path)
             ;
         }
 

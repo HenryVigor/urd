@@ -15,6 +15,8 @@
             :state="{ file: { ...pick(file), Folder: folderState } }"
             hide-archive-button
             :hide-restore-button="folder.Archived"
+            :needs-shizuku="folder.NeedsShizuku"
+            :shizuku-status="shizukuStatus"
             @destroy="$emit('destroy', file)"
             @restore="$emit('restore', file)"
             @rename="$emit('rename', file, $event)"
@@ -45,6 +47,10 @@ const props = defineProps({
     completeUpdate: {
         type: Function,
         required: true,
+    },
+    shizukuStatus: {
+        type: Object,
+        default: null,
     },
 })
 

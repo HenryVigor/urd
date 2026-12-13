@@ -113,8 +113,7 @@
             >
                 <font-awesome-icon
                     :icon="archived ? archivedIcon : currentIcon"
-                    class="shrink-0 text-2xl"
-                    :class="archived ? 'text-gray-600' : 'text-blue-800'"
+                    :class="linkIconClass"
                 />
 
                 <marquee class="min-w-0 flex-1 text-lg font-semibold">
@@ -140,6 +139,7 @@ import {
     faTrashCan,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import clsx from 'clsx'
 import { computed, ref, watch } from 'vue'
 import IconButton from '@/components/icon-button.vue'
 import listLinkMode from '@/components/list-link-mode.vue'
@@ -187,6 +187,11 @@ const props = defineProps({
     },
     hideArchiveButton: Boolean,
     hideRestoreButton: Boolean,
+    needsShizuku: Boolean,
+    shizukuStatus: {
+        type: Object,
+        default: null,
+    },
 })
 
 const emit = defineEmits([
@@ -245,6 +250,24 @@ const isArchiving = computed(() => activeAction.value == 'archive')
 const isRestoring = computed(() => activeAction.value == 'restore')
 const isRenaming = computed(() => activeAction.value == 'rename')
 const updating = computed(() => activeAction.value != '')
+
+const shizukuAlert = computed(() => {
+    return (
+        !props.archived &&
+        props.needsShizuku &&
+        props.shizukuStatus &&
+        props.shizukuStatus.status != 'ready'
+    )
+})
+
+const linkIconClass = computed(() => {
+    let color
+
+    if (props.archived) color = 'text-gray-600'
+    else color = shizukuAlert.value ? 'text-red-600' : 'text-blue-800'
+
+    return clsx('shrink-0 text-2xl', color, { 'fa-fade': shizukuAlert.value })
+})
 
 async function destroy() {
     if (updating.value) return

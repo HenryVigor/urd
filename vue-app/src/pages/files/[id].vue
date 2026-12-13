@@ -25,6 +25,12 @@
                     {{ systemName }}
                 </marquee>
             </div>
+
+            <shizuku-status-indicator
+                v-if="shizukuStatus"
+                :status="shizukuStatus"
+                :tracked-needs-shizuku="trackedNeedsShizuku"
+            />
         </template>
 
         <template #header-right>
@@ -68,14 +74,21 @@ import DiffGrid from '@/components/diff-grid/diff-grid.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
 import Marquee from '@/components/marquee.vue'
+import ShizukuStatusIndicator from '@/components/shizuku/shizuku-status-indicator.vue'
 import Layout from '@/layouts/layout.vue'
 import { get, waitForDataChanges } from '@/util/helpers'
+import { useShizukuOverview } from '@/util/use-shizuku-overview'
 
 const route = useRoute()
 
 const file = ref(window.history.state.file)
 const longLoad = ref(false)
 const refreshing = ref(false)
+const {
+    status: shizukuStatus,
+    trackedNeedsShizuku,
+    refresh: refreshShizukuOverview,
+} = useShizukuOverview()
 
 let refreshPending = false
 const changeController = new AbortController()
@@ -88,10 +101,12 @@ onMounted(async () => {
 
         const change = await get('changes?since=-1', changeController.signal)
 
-        await refresh()
+        await Promise.all([refresh(), refreshShizukuOverview()])
 
         void waitForDataChanges(
-            refresh,
+            async () => {
+                await Promise.all([refresh(), refreshShizukuOverview()])
+            },
             changeController.signal,
             change.version,
         )

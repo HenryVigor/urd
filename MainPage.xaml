@@ -5,6 +5,7 @@
     x:Class="Urd.MainPage"
     NavigationPage.HasNavigationBar="False"
     Shell.NavBarIsVisible="False"
+    SafeAreaEdges="Container"
 >
     <Grid x:Name="RootGrid" Margin="0" Padding="0" />
 </ContentPage>
