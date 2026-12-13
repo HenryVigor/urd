@@ -9,6 +9,11 @@ public class MainActivity : MauiAppCompatActivity {
     protected override async void OnCreate(Bundle? savedInstanceState) {
         base.OnCreate(savedInstanceState);
 
+        // Shizuku is not supported on SDK < 24
+        if (OperatingSystem.IsAndroidVersionAtLeast(24)) {
+            Com.Hank.Urd.Shizuku.UrdShizukuBridge.Initialize(this);
+        }
+
         _ = FolderWatcherService.TryStart();
     }
 }

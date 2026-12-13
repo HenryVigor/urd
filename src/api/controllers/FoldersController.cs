@@ -10,8 +10,13 @@ public class FoldersController : Controller {
         List<Folder> folders = Database.Connection.Table<Folder>().ToList();
 
         foreach (Folder folder in folders) {
-            folder.IsRestorable = folder.Archived &&
-                !Directory.Exists(folder.Path)
+            folder.IsRestorable =
+                folder.Archived &&
+                (
+                    StorageAccess.IsShizukuReady() ||
+                    !StorageAccess.IsShizukuPath(folder.Path)
+                ) &&
+                !StorageAccess.DirectoryExists(folder.Path)
             ;
         }
 
@@ -78,10 +83,14 @@ public class FoldersController : Controller {
         }
 
         foreach (File file in folder.Files) {
-            file.IsRestorable = !folder.Archived &&
+            file.IsRestorable =
+                !folder.Archived &&
                 file.Archived &&
-                !System.IO.File.Exists(file.Path)
-            ;
+                (
+                    StorageAccess.IsShizukuReady() ||
+                    !StorageAccess.IsShizukuPath(file.Path)
+                ) &&
+                !StorageAccess.FileExists(file.Path);
         }
 
         await SendJson(new { folder });

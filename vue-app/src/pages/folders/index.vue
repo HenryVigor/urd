@@ -27,6 +27,15 @@
 
             <template v-else>
                 <icon-button
+                    :icon="faKey"
+                    icon-class="text-xl text-blue-800"
+                    class="!size-8"
+                    aria-label="Shizuku access"
+                    title="Shizuku access"
+                    @click="openShizukuModal"
+                />
+
+                <icon-button
                     v-if="archivedFolders.length"
                     :icon="faBoxOpen"
                     icon-class="text-xl text-gray-600"
@@ -74,6 +83,127 @@
         </template>
 
         <template v-else>
+            <modal v-model="showShizukuModal" title="Shizuku access">
+                <template #header-left>
+                    <icon-button
+                        :icon="faCircleLeft"
+                        icon-class="text-xl text-blue-800"
+                        class="!size-8"
+                        @click="showShizukuModal = false"
+                    />
+                    <div class="text-lg font-semibold">
+                        Test protected folder access
+                    </div>
+                </template>
+
+                <template #header-right>
+                    <icon-button
+                        :icon="shizukuStatusLoading ? faSpinner : faRotate"
+                        :disabled="shizukuStatusLoading"
+                        :spin="shizukuStatusLoading"
+                        icon-class="text-lg text-blue-800"
+                        class="!size-8"
+                        @click="refreshShizukuStatus"
+                    />
+                </template>
+
+                <p>
+                    Start Shizuku, grant Urd access, then test a folder inside
+                    Android/data. This probe only lists entries and reads one
+                    byte; it does not change saves.
+                </p>
+
+                <p v-if="shizukuStatus" class="text-sm">
+                    Status: {{ shizukuStatus.status }}
+                    <span v-if="shizukuStatus.message">
+                        — {{ shizukuStatus.message }}
+                    </span>
+                </p>
+
+                <label for="shizuku-path" class="text-sm font-semibold">
+                    Folder path
+                </label>
+                <input
+                    id="shizuku-path"
+                    v-model="shizukuPath"
+                    class="w-full rounded border px-2 py-1"
+                    placeholder="/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files"
+                    spellcheck="false"
+                />
+
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        class="rounded bg-blue-800 px-3 py-2 text-white
+                            disabled:opacity-50"
+                        :disabled="
+                            shizukuActionBusy || !shizukuStatus?.supported
+                        "
+                        @click="requestShizukuPermission"
+                    >
+                        Request permission
+                    </button>
+                    <button
+                        class="rounded bg-green-700 px-3 py-2 text-white
+                            disabled:opacity-50"
+                        :disabled="
+                            shizukuActionBusy ||
+                            shizukuStatus?.status !== 'ready' ||
+                            !shizukuPath.trim()
+                        "
+                        @click="probeShizukuFolder"
+                    >
+                        {{ shizukuActionBusy ? 'Working...' : 'Test folder' }}
+                    </button>
+                    <button
+                        v-if="shizukuProbeResult"
+                        class="rounded bg-blue-800 px-3 py-2 text-white
+                            disabled:opacity-50"
+                        :disabled="
+                            shizukuActionBusy ||
+                            shizukuStatus?.status !== 'ready'
+                        "
+                        @click="trackShizukuFolder"
+                    >
+                        Track this folder
+                    </button>
+                </div>
+
+                <div
+                    v-if="
+                        shizukuProbeResult?.entries?.some(
+                            (entry) => entry.directory,
+                        )
+                    "
+                    class="flex flex-wrap gap-2"
+                >
+                    <button
+                        v-for="entry in shizukuProbeResult.entries.filter(
+                            (item) => item.directory,
+                        )"
+                        :key="entry.name"
+                        class="rounded border px-3 py-2"
+                        :disabled="shizukuActionBusy"
+                        @click="browseShizukuDirectory(entry.name)"
+                    >
+                        Open {{ entry.name }}
+                    </button>
+                </div>
+
+                <p
+                    v-if="shizukuError"
+                    class="text-sm text-red-700"
+                    role="alert"
+                >
+                    {{ shizukuError }}
+                </p>
+
+                <pre
+                    v-if="shizukuProbeResult"
+                    class="max-h-64 overflow-auto rounded bg-gray-100 p-2
+                        text-xs"
+                    >{{ JSON.stringify(shizukuProbeResult, null, 2) }}</pre>
+            </modal>
+
             <folder-link-scroller
                 v-if="trackedFolders.length"
                 :folders="trackedFolders"
@@ -101,6 +231,8 @@ import {
     faCircleInfo,
     faCircleLeft,
     faFolderPlus,
+    faKey,
+    faRotate,
     faSpinner,
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -110,6 +242,7 @@ import { useRoute } from 'vue-router'
 import FolderLinkScroller from '@/components/folder-link-scroller.vue'
 import IconButton from '@/components/icon-button.vue'
 import LoadIndicator from '@/components/load-indicator.vue'
+import Modal from '@/components/modal.vue'
 import Layout from '@/layouts/layout.vue'
 import { get, post, waitForDataChanges } from '@/util/helpers'
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
@@ -121,6 +254,15 @@ const mode = ref(route.query.mode ?? 'tracked')
 const longLoad = ref(false)
 const pendingFolderActions = ref(new Map())
 const addingFolder = ref(false)
+const showShizukuModal = ref(false)
+const shizukuStatus = ref(null)
+const shizukuStatusLoading = ref(false)
+const shizukuActionBusy = ref(false)
+const shizukuPath = ref(
+    '/storage/emulated/0/Android/data/org.dolphinemu.dolphinemu/files',
+)
+const shizukuProbeResult = ref(null)
+const shizukuError = ref('')
 
 const trackedFolders = computed(() => {
     return _.filter(folders.value, { Archived: false })
@@ -174,6 +316,86 @@ async function newFolder() {
         await post('folders', { name: picked, path: picked })
     } finally {
         addingFolder.value = false
+    }
+}
+
+function openShizukuModal() {
+    showShizukuModal.value = true
+    void refreshShizukuStatus()
+}
+
+async function refreshShizukuStatus() {
+    if (shizukuStatusLoading.value) return
+
+    shizukuStatusLoading.value = true
+    shizukuError.value = ''
+
+    try {
+        shizukuStatus.value = await get('shizuku/status')
+    } catch (error) {
+        shizukuError.value = error.message
+    } finally {
+        shizukuStatusLoading.value = false
+    }
+}
+
+async function requestShizukuPermission() {
+    if (shizukuActionBusy.value) return
+
+    shizukuActionBusy.value = true
+    shizukuError.value = ''
+
+    try {
+        shizukuStatus.value = await post('shizuku/permission', {})
+    } catch (error) {
+        shizukuError.value = error.message
+    } finally {
+        shizukuActionBusy.value = false
+    }
+}
+
+async function probeShizukuFolder() {
+    if (shizukuActionBusy.value) return
+
+    shizukuActionBusy.value = true
+    shizukuError.value = ''
+    shizukuProbeResult.value = null
+
+    try {
+        shizukuProbeResult.value = await post('shizuku/probe', {
+            path: shizukuPath.value,
+        })
+    } catch (error) {
+        shizukuError.value = error.message
+    } finally {
+        shizukuActionBusy.value = false
+    }
+}
+
+function browseShizukuDirectory(name) {
+    shizukuPath.value = `${shizukuPath.value.replace(/\/+$/, '')}/${name}`
+    void probeShizukuFolder()
+}
+
+async function trackShizukuFolder() {
+    if (shizukuActionBusy.value) return
+
+    shizukuActionBusy.value = true
+    shizukuError.value = ''
+
+    try {
+        const pathParts = shizukuPath.value.split('/').filter(Boolean)
+        const name = pathParts[pathParts.length - 1]
+
+        if (!name) throw new Error('Enter a folder path first.')
+
+        await post('folders', { name, path: shizukuPath.value })
+        showShizukuModal.value = false
+        await refresh()
+    } catch (error) {
+        shizukuError.value = error.message
+    } finally {
+        shizukuActionBusy.value = false
     }
 }
 

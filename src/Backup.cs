@@ -40,7 +40,7 @@ public static class Backup {
                 );
             }
 
-            if (!Directory.Exists(path)) {
+            if (!StorageAccess.DirectoryExists(path)) {
                 throw new Exception(
                     "Attempting to create a database record for a folder " +
                     $"that does not exist: {path}"
@@ -74,7 +74,7 @@ public static class Backup {
                     Database.Connection.Insert(folder);
 
                     // Create records for folder's current files
-                    files = Directory.GetFiles(path)
+                    files = StorageAccess.GetFiles(path)
                         .Select(PathUtil.Normalize)
                         .Where(filePath => IsTrackable(filePath))
                         .Select(filePath => new File {
@@ -134,7 +134,7 @@ public static class Backup {
         lock (Database.WriteLock) {
             path = PathUtil.Normalize(path);
 
-            if (!System.IO.File.Exists(path)) {
+            if (!StorageAccess.FileExists(path)) {
                 throw new Exception(
                     "Attempting to create a database record for a file that " +
                     $"does not exist: {path}"
@@ -264,7 +264,7 @@ public static class Backup {
             );
         }
 
-        if (Directory.Exists(folder.Path)) {
+        if (StorageAccess.DirectoryExists(folder.Path)) {
             throw new Exception(
                 "Attempting to restore a folder at a path where a folder " +
                 $"already exists: {folder.Path}"
@@ -278,7 +278,7 @@ public static class Backup {
                 folder.Archived = false;
                 Database.Connection.Update(folder);
 
-                Directory.CreateDirectory(folder.Path);
+                StorageAccess.CreateDirectory(folder.Path);
 
                 files = Database.Connection
                     .Table<File>()
@@ -444,6 +444,14 @@ public static class Backup {
     }
 
     public static bool IsTrackable(string path) {
+        if (StorageAccess.IsShizukuPath(path)) {
+            return StorageAccess.IsTrackable(path);
+        }
+
+        return IsTrackableOnDisk(path);
+    }
+
+    internal static bool IsTrackableOnDisk(string path) {
         try {
             FileAttributes attributes = System.IO.File.GetAttributes(path);
             return (attributes & EXCLUDED_ATTRIBUTES) == 0;

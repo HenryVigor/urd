@@ -15,6 +15,9 @@ using SQLiteNetExtensions.Extensions;
 )]
 public class FolderWatcherService : Service {
     const int UPDATE_DELAY = 300;
+    const int SHIZUKU_SCAN_INTERVAL = 60_000;
+    const int SHIZUKU_RETRY_INTERVAL = 1_000;
+    const int SHIZUKU_MAX_RETRY_INTERVAL = 60_000;
     const int NOTIFICATION_ID = 1001;
     const long RECENT_DELETE_WINDOW = 10_000;
     const string CHANNEL_ID = "folder_watcher_channel";
@@ -28,6 +31,13 @@ public class FolderWatcherService : Service {
     readonly object NotificationLock = new();
     ConcurrentDictionary<string, FileSystemWatcher> Watchers = new();
     ConcurrentDictionary<string, FileSystemWatcher> ParentWatchers = new();
+    readonly ConcurrentDictionary<string, byte> ShizukuWatchers = new();
+    readonly ShizukuInotifyCallback ShizukuCallback;
+    readonly ConcurrentDictionary<string, Dictionary<string, FileStamp>>
+        ShizukuFileSnapshots = new()
+    ;
+    CancellationTokenSource? ShizukuScanCancellation;
+    int ShizukuScanStarted;
     readonly ConcurrentDictionary<string, byte> ScanningFolders = new();
     int StartId;
     int NotificationScheduled = 0;
@@ -56,6 +66,10 @@ public class FolderWatcherService : Service {
 
     long LastRecentlyDeletedPrune = 0;
 
+    public FolderWatcherService() {
+        ShizukuCallback = new(this);
+    }
+
     public override IBinder? OnBind(Intent? intent) => null;
 
     public override StartCommandResult OnStartCommand(
@@ -69,7 +83,7 @@ public class FolderWatcherService : Service {
         // Start here, then stop with service if no watchers initialized.
         StartForeground();
 
-        if (Watchers.Count == 0) {
+        if (WatchedFolderCount == 0) {
             StopService();
             return StartCommandResult.NotSticky;
         }
@@ -96,6 +110,25 @@ public class FolderWatcherService : Service {
             watcher.Dispose();
         }
         ParentWatchers.Clear();
+        ShizukuScanCancellation?.Cancel();
+        ShizukuScanCancellation?.Dispose();
+        ShizukuScanCancellation = null;
+
+        foreach (string path in ShizukuWatchers.Keys) {
+            try {
+                Com.Hank.Urd.Shizuku.UrdShizukuBridge.StopInotifyWatch(path);
+            } catch (Exception exception) {
+                string message = "" +
+                    $"Could not stop Shizuku inotify watch for {path}: " +
+                    exception
+                ;
+
+                Android.Util.Log.Warn("FolderWatcher", message);
+            }
+        }
+
+        ShizukuWatchers.Clear();
+        ShizukuFileSnapshots.Clear();
 
         foreach (CancellationTokenSource token in PendingChanges.Values) {
             token.Cancel();
@@ -204,6 +237,24 @@ public class FolderWatcherService : Service {
                     $"Refusing to watch filesystem root: {path}"
                 );
                 return false;
+            }
+
+            if (StorageAccess.IsShizukuPath(path)) {
+                if (!ShizukuWatchers.TryAdd(path, 0)) return false;
+
+                try {
+                    EnsureShizukuInotifyWatch(path);
+                } catch (Exception exception) {
+                    string message = "" +
+                        $"Could not start Shizuku inotify watch for {path}: " +
+                        exception
+                    ;
+
+                    Android.Util.Log.Warn("FolderWatcher", message);
+                }
+
+                StartShizukuScan();
+                return true;
             }
 
             if (Watchers.ContainsKey(path) || !Directory.Exists(path)) {
@@ -318,6 +369,21 @@ public class FolderWatcherService : Service {
             await ProcessFileUpdate(path);
         } catch (System.OperationCanceledException) {
             // A new update event superseded this one
+        } catch (Exception exception) {
+            if (StorageAccess.IsShizukuPath(path)) {
+                string? parentPath = Directory.GetParent(path)?.FullName;
+                if (parentPath != null) {
+                    ShizukuFileSnapshots.TryRemove(
+                        PathUtil.Normalize(parentPath),
+                        out _
+                    );
+                }
+            }
+
+            Android.Util.Log.Error(
+                "FolderWatcher",
+                $"Could not process file update for {path}: {exception}"
+            );
         } finally {
             PendingChanges.TryRemove(new(path, cancellation));
             cancellation.Dispose();
@@ -338,7 +404,7 @@ public class FolderWatcherService : Service {
                 .FirstOrDefault(file => file.Path == path)
             ;
 
-            bool fileOnDisk = System.IO.File.Exists(path);
+            bool fileOnDisk = StorageAccess.FileExists(path);
 
             if (file != null) {
                 if (fileOnDisk) _FileChanged(file);
@@ -355,7 +421,7 @@ public class FolderWatcherService : Service {
         if (parentPath == null) return;
 
         lock (Database.WriteLock) {
-            bool folderDeleted = !Directory.Exists(parentPath);
+            bool folderDeleted = !StorageAccess.DirectoryExists(parentPath);
 
             if (!Backup.Archive(file, restoreWithFolder: folderDeleted)) return;
 
@@ -426,7 +492,7 @@ public class FolderWatcherService : Service {
                 return;
             }
 
-            if (!Directory.Exists(path)) {
+            if (!StorageAccess.DirectoryExists(path)) {
                 QueueProcessFolderUpdate(path);
                 return;
             }
@@ -497,7 +563,7 @@ public class FolderWatcherService : Service {
                 .FirstOrDefault(file => file.Path == path)
             ;
 
-            if (folder != null && !Directory.Exists(path)) {
+            if (folder != null && !StorageAccess.DirectoryExists(path)) {
                 _FolderDeleted(folder);
             }
         } finally {
@@ -551,7 +617,7 @@ public class FolderWatcherService : Service {
                 old.Dispose();
             }
 
-            if (Directory.Exists(path)) {
+            if (StorageAccess.DirectoryExists(path)) {
                 AddParentWatcherAt(path);
                 RescanParentFolder(path);
             }
@@ -582,13 +648,31 @@ public class FolderWatcherService : Service {
     void RemoveWatcher(string path) {
         path = PathUtil.Normalize(path);
 
+        if (ShizukuWatchers.TryRemove(path, out _)) {
+            ShizukuFileSnapshots.TryRemove(path, out _);
+
+            try {
+                Com.Hank.Urd.Shizuku.UrdShizukuBridge.StopInotifyWatch(path);
+            } catch (Exception exception) {
+                string message = "" +
+                    $"Could not stop Shizuku inotify watch for {path}: " +
+                    exception
+                ;
+
+                Android.Util.Log.Warn("FolderWatcher", message);
+            }
+
+            if (WatchedFolderCount == 0) StopService();
+            return;
+        }
+
         if (!Watchers.TryRemove(path, out FileSystemWatcher? watcher)) return;
 
         watcher.Dispose();
 
         RemoveParentWatcher(path);
 
-        if (Watchers.Count == 0) StopService();
+        if (WatchedFolderCount == 0) StopService();
     }
 
     void RemoveParentWatcher(string childPath) {
@@ -620,7 +704,9 @@ public class FolderWatcherService : Service {
 
         foreach (Folder folder in folders) {
             AddWatcher(folder);
-            RescanFolder(folder.Path);
+            if (!StorageAccess.IsShizukuPath(folder.Path)) {
+                RescanFolder(folder.Path);
+            }
         }
     }
 
@@ -628,7 +714,6 @@ public class FolderWatcherService : Service {
         path = PathUtil.Normalize(path);
 
         if (!ScanningFolders.TryAdd(path, 0)) return;
-
 
         _ = Task.Run(() => {
             try {
@@ -639,11 +724,13 @@ public class FolderWatcherService : Service {
                     .FirstOrDefault()
                 ;
 
-                if (folder == null || !Directory.Exists(path)) return;
+                if (folder == null || !StorageAccess.DirectoryExists(path)) {
+                    return;
+                }
 
                 IEnumerable<string> paths = folder.Files
                     .Select(file => file.Path)
-                    .Concat(Directory.GetFiles(folder.Path))
+                    .Concat(StorageAccess.GetFiles(folder.Path))
                     .Distinct()
                 ;
                 foreach (string filePath in paths) {
@@ -659,6 +746,180 @@ public class FolderWatcherService : Service {
             }
         });
     }
+
+    void StartShizukuScan() {
+        if (Interlocked.CompareExchange(ref ShizukuScanStarted, 1, 0) != 0) {
+            return;
+        }
+
+        ShizukuScanCancellation = new();
+        CancellationToken token = ShizukuScanCancellation.Token;
+        _ = Task.Run(async () => {
+            int retryInterval = SHIZUKU_RETRY_INTERVAL;
+            try {
+                while (!token.IsCancellationRequested) {
+                    bool retrySoon = false;
+                    try {
+                        if (!StorageAccess.IsShizukuReady()) {
+                            ShizukuFileSnapshots.Clear();
+                            retrySoon = true;
+                        } else {
+                            foreach (string path in ShizukuWatchers.Keys) {
+                                try {
+                                    EnsureShizukuInotifyWatch(path);
+                                } catch (Exception exception) {
+                                    retrySoon = true;
+
+                                    string message = "" +
+                                        $"Shizuku inotify registration " +
+                                        $"failed for {path}; retrying: " +
+                                        exception
+                                    ;
+
+                                    Android.Util.Log.Warn(
+                                        "FolderWatcher",
+                                        message
+                                    );
+                                }
+
+                                try {
+                                    ReconcileShizukuFolder(path);
+                                } catch (Exception exception) {
+                                    ShizukuFileSnapshots.TryRemove(path, out _);
+                                    Android.Util.Log.Warn(
+                                        "FolderWatcher",
+                                        $"Shizuku scan failed for {path}: {exception}"
+                                    );
+                                }
+                            }
+                        }
+                    } catch (Exception exception) {
+                        ShizukuFileSnapshots.Clear();
+                        retrySoon = true;
+
+                        Android.Util.Log.Warn(
+                            "FolderWatcher",
+                            $"Shizuku status check failed: {exception}"
+                        );
+                    }
+
+                    if (retrySoon) {
+                        await Task.Delay(retryInterval, token);
+
+                        retryInterval = Math.Min(
+                            retryInterval * 2,
+                            SHIZUKU_MAX_RETRY_INTERVAL
+                        );
+                    } else {
+                        retryInterval = SHIZUKU_RETRY_INTERVAL;
+
+                        await Task.Delay(SHIZUKU_SCAN_INTERVAL, token);
+                    }
+                }
+            } catch (System.OperationCanceledException) {
+                // Operation cancelled
+            } finally {
+                Interlocked.Exchange(ref ShizukuScanStarted, 0);
+                if (
+                    ShizukuWatchers.Count > 0 &&
+                    !token.IsCancellationRequested
+                ) StartShizukuScan();
+            }
+        });
+    }
+
+    void EnsureShizukuInotifyWatch(string path) {
+        Com.Hank.Urd.Shizuku.UrdShizukuBridge.SetInotifyCallback(
+            ShizukuCallback
+        );
+
+        Com.Hank.Urd.Shizuku.UrdShizukuBridge.StartInotifyWatch(path);
+    }
+
+    void ReconcileShizukuFolder(string path) {
+        Folder? folder = Database.Connection
+            .Table<Folder>()
+            .Where(folder => !folder.Archived)
+            .FirstOrDefault(folder => folder.Path == path)
+        ;
+
+        if (folder == null) {
+            RemoveWatcher(path);
+            return;
+        }
+
+        if (!StorageAccess.DirectoryExists(path)) {
+            _FolderDeleted(folder);
+            return;
+        }
+
+        TrackedStorageFile[] currentFiles = StorageAccess.GetEntries(path);
+        Dictionary<string, FileStamp> current = currentFiles
+            .ToDictionary(
+                file => PathUtil.Normalize(file.Path),
+                file => new FileStamp(file.Length, file.LastModified)
+            )
+        ;
+
+        ShizukuFileSnapshots.TryGetValue(
+            path,
+            out Dictionary<string, FileStamp>? previous
+        );
+        previous ??= new();
+
+        foreach (KeyValuePair<string, FileStamp> file in current) {
+            if (
+                !previous.TryGetValue(file.Key, out FileStamp previousStamp) ||
+                previousStamp != file.Value
+            ) QueueProcessFileUpdate(file.Key);
+        }
+
+        foreach (string deletedPath in previous.Keys.Except(current.Keys)) {
+            QueueProcessFileUpdate(deletedPath);
+        }
+
+        ShizukuFileSnapshots[path] = current;
+    }
+
+    int WatchedFolderCount => Watchers.Count + ShizukuWatchers.Count;
+
+    sealed class ShizukuInotifyCallback(FolderWatcherService owner) : Binder {
+        const int INOTIFY_CALLBACK_EVENT = IBinder.FirstCallTransaction;
+
+        protected override bool OnTransact(
+            int code,
+            Parcel data,
+            Parcel? reply,
+            int flags
+        ) {
+            if (code != INOTIFY_CALLBACK_EVENT) {
+                return base.OnTransact(code, data, reply, flags);
+            }
+
+            string? path = data.ReadString();
+            string? name = data.ReadString();
+            if (string.IsNullOrWhiteSpace(path)) return true;
+
+            path = PathUtil.Normalize(path);
+
+            Android.Util.Log.Debug(
+                "FolderWatcher",
+                $"Shizuku inotify event: {path}/{name}"
+            );
+
+            if (string.IsNullOrWhiteSpace(name)) {
+                _ = Task.Run(() => owner.ReconcileShizukuFolder(path));
+            } else {
+                owner.QueueProcessFileUpdate(
+                    PathUtil.Normalize(Path.Combine(path, name))
+                );
+            }
+
+            return true;
+        }
+    }
+
+    readonly record struct FileStamp(long Length, long LastModified);
 
     void UpdateNotification() {
         if (Interlocked.Exchange(ref NotificationScheduled, 1) == 1) return;
@@ -749,16 +1010,18 @@ public class FolderWatcherService : Service {
         ;
 
         string fileInflected = numWatchedFiles == 1 ? "file" : "files";
-        string folderInflected = Watchers.Count == 1 ? "folder" : "folders";
+
+        int watchedFolderCount = WatchedFolderCount;
+        string folderInflected = watchedFolderCount == 1 ? "folder" : "folders";
 
         if (numWatchedFiles == 0) {
             // "Watching X folders"
-            return $"Watching {Watchers.Count} {folderInflected}";
+            return $"Watching {watchedFolderCount} {folderInflected}";
         }
 
         // "Watching X files in Y folders"
         return $"Watching {numWatchedFiles} {fileInflected} in " +
-            $"{Watchers.Count} {folderInflected}"
+            $"{watchedFolderCount} {folderInflected}"
         ;
     }
 

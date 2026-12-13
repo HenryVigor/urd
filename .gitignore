@@ -413,6 +413,7 @@ FodyWeavers.xsd
 !.vscode/extensions.json
 !.vscode/*.code-snippets
 !.vscode/cspell.json
+!.vscode/java-formatter.xml
 
 # Local History for Visual Studio Code
 .history/
