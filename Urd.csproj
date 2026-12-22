@@ -24,10 +24,12 @@
 		<!-- Display name -->
 		<ApplicationTitle>Urd</ApplicationTitle>
 		<ApplicationTitle Condition="'$(Configuration)' == 'Debug'">Urd (Dev)</ApplicationTitle>
+		<ApplicationTitle Condition="'$(ReleaseTest)' == 'true'">Urd (Release Test)</ApplicationTitle>
 
 		<!-- App Identifier -->
 		<ApplicationId>com.hank.urd</ApplicationId>
 		<ApplicationId Condition="'$(Configuration)' == 'Debug'">com.hank.urd.debug</ApplicationId>
+		<ApplicationId Condition="'$(ReleaseTest)' == 'true'">com.hank.urd.releasetest</ApplicationId>
 
 		<!-- Versions -->
 		<ApplicationDisplayVersion>0.1</ApplicationDisplayVersion>
