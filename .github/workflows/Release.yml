@@ -34,6 +34,12 @@ jobs:
           URD_KEY_PASS: ${{ secrets.KEY_PASS }}
       - run: |
           cp bin/Release/net10.0-android/publish/com.hank.urd-Signed.apk urd.apk
-          gh release create "$GITHUB_REF_NAME" urd.apk --generate-notes
+          awk -v ver="$GITHUB_REF_NAME" '/^## /{p = ($2 == ver || $2 == "[" ver "]"); next} p && !/^\[.*\]: /' CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "No changelog entry for $GITHUB_REF_NAME"; exit 1; }
+          sed -i "1i ## What's Changed" notes.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > generated.md
+          echo >> notes.md
+          awk '/^## New Contributors/ || /^\*\*Full Changelog/ {p = 1} p' generated.md >> notes.md
+          gh release create "$GITHUB_REF_NAME" urd.apk --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
