@@ -746,7 +746,7 @@ public class FolderWatcherService : Service {
                     return;
                 }
 
-                IEnumerable<string> paths = folder.Files
+                IEnumerable<string> paths = (folder.Files ?? [])
                     .Select(file => file.Path)
                     .Concat(StorageAccess.GetFiles(folder.Path))
                     .Distinct()

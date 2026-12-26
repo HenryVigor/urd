@@ -13,6 +13,10 @@
       NOTE: you can simply add .aar or .jar files in this directory to be included in the project.
       To learn more, see: https://learn.microsoft.com/dotnet/maui/migration/android-binding-projects
     -->
+
+    <!-- Suppress build warnings -->
+    <NoWarn>$(NoWarn);CS0114</NoWarn>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);BG8403</MSBuildWarningsAsMessages>
   </PropertyGroup>
   <ItemGroup>
     <AndroidMavenLibrary Include="dev.rikka.shizuku:api" Version="13.1.5" />
