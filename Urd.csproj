@@ -91,6 +91,16 @@
 		<DefaultItemExcludes>$(DefaultItemExcludes);**\node_modules\**;bindings\**\**</DefaultItemExcludes>
 	</PropertyGroup>
 
+	<!-- Sign releases -->
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' And $(TargetFramework.Contains('android'))">
+		<AndroidKeyStore>true</AndroidKeyStore>
+		<AndroidSigningKeyStore>$(URD_KEYSTORE)</AndroidSigningKeyStore>
+		<AndroidSigningKeyAlias>urd</AndroidSigningKeyAlias>
+		<AndroidSigningStorePass>env:URD_STORE_PASS</AndroidSigningStorePass>
+		<AndroidSigningKeyPass>env:URD_KEY_PASS</AndroidSigningKeyPass>
+		<AndroidPackageFormats>apk</AndroidPackageFormats>
+	</PropertyGroup>
+
 	<Target
 		Name="PrepareJavaLanguageServerReferences"
 	    BeforeTargets="BeforeBuild"
