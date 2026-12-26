@@ -1,0 +1,39 @@
+name: Release
+on:
+  push:
+    tags: ['*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: 21
+      - run: dotnet workload install maui-android
+      - run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/urd.keystore"
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: |
+          npm ci
+          npm run build
+        working-directory: vue-app
+      - run: dotnet publish -f net10.0-android -c Release
+        env:
+          URD_KEYSTORE: ${{ runner.temp }}/urd.keystore
+          URD_STORE_PASS: ${{ secrets.STORE_PASS }}
+          URD_KEY_PASS: ${{ secrets.KEY_PASS }}
+      - run: |
+          cp bin/Release/net10.0-android/publish/com.hank.urd-Signed.apk urd.apk
+          gh release create "$GITHUB_REF_NAME" urd.apk --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
